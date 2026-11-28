@@ -39,8 +39,10 @@ class _PagamentosConfigScreenState extends State<PagamentosConfigScreen> {
     ('756', 'Sicoob'),
   ];
 
-  // null = não configurado, 'PENDENTE' = aguardando KYC, 'ATIVO' = funcionando
+  // null = não configurado, 'PENDENTE' = aguardando KYC, 'ATIVO' = funcionando,
+  // 'RESTRICAO' = aprovada mas a Asaas recusa cobranças (ver backend)
   String? _status;
+  String? _restricaoMotivo;
   String? _nomeAcademia;
   String? _cnpjAcademia;
   String? _cpfAcademia;
@@ -81,6 +83,7 @@ class _PagamentosConfigScreenState extends State<PagamentosConfigScreen> {
       _cpfAcademia = acad['cpf'] as String?;
       _emailAcademia = acad['email'] as String?;
       _status = asaas?['status'] as String?;
+      _restricaoMotivo = asaas?['restricaoMotivo'] as String?;
       // O status salvo pode estar desatualizado (ex.: ficou ATIVO por um
       // bug antigo, ou a aprovação na Asaas caducou) — reconfirma contra
       // /myAccount/status sempre que já houver subconta vinculada, pra
@@ -90,6 +93,7 @@ class _PagamentosConfigScreenState extends State<PagamentosConfigScreen> {
           final fresco = await PaymentRequestService.adminRequest(academiaId: _academiaId!, tipo: 'verificarStatus');
           final statusFresco = fresco['status'] as String?;
           if (statusFresco != null) _status = statusFresco;
+          _restricaoMotivo = fresco['restricaoMotivo'] as String? ?? _restricaoMotivo;
         } catch (_) { /* mantém o status salvo se a reconfirmação falhar */ }
       }
       final fat = (acad['faturamento_mensal'] as num?)?.toDouble() ?? 0.0;
@@ -437,6 +441,7 @@ class _PagamentosConfigScreenState extends State<PagamentosConfigScreen> {
     if (_status == 'AGUARDANDO_SMS') return _buildAguardandoSms();
     if (_status == 'AGUARDANDO_CONTA_BANCARIA') return _buildAguardandoContaBancaria();
     if (_status == 'PENDENTE') return _buildPendente();
+    if (_status == 'RESTRICAO') return _buildRestricao();
     return _buildAtivo();
   }
 
@@ -893,6 +898,63 @@ class _PagamentosConfigScreenState extends State<PagamentosConfigScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildRestricao() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: kSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kDanger.withOpacity(0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Container(
+              width: 44, height: 44,
+              decoration: BoxDecoration(color: kDanger.withOpacity(0.12), shape: BoxShape.circle),
+              child: Icon(Icons.error_outline_rounded, color: kDanger, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Pagamentos indisponíveis', style: TextStyle(color: kText1, fontSize: 15, fontWeight: FontWeight.w700)),
+                Text('A Asaas recusou cobranças recentes', style: TextStyle(color: kDanger, fontSize: 13)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          Container(height: 1, color: kBorder),
+          const SizedBox(height: 16),
+          Text(
+            'Sua conta está aprovada, mas a Asaas recusou tentativas recentes de criar cobrança (PIX/Boleto/Cartão) — então seus alunos não conseguem pagar agora. Isso costuma estar ligado a uma restrição ou revisão na própria conta de recebimento.',
+            style: TextStyle(color: kText2, fontSize: 13, height: 1.5),
+          ),
+          if (_restricaoMotivo != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: kDanger.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: kDanger.withOpacity(0.2)),
+              ),
+              child: Text(
+                'Mensagem da Asaas: $_restricaoMotivo',
+                style: TextStyle(color: kDanger, fontSize: 12),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Text(
+            'Verifique sua conta no painel da Asaas (asaas.com) ou contate o suporte deles. Essa tela atualiza automaticamente assim que uma cobrança voltar a ser criada com sucesso.',
+            style: TextStyle(color: kText2, fontSize: 12, height: 1.4),
+          ),
+        ],
+      ),
     );
   }
 

@@ -103,7 +103,19 @@ function asaasHttp(apiKey, walletId = null) {
 // é a Asaas bloqueando a subconta por excesso de consultas, troca o texto
 // cru dela por uma mensagem que faz sentido pra quem está pagando, em vez de
 // expor jargão de API.
-function _mensagemErroCobranca(e, academiaId) {
+//
+// Além da mensagem "excesso de consultas" (rate limit, transitório), a
+// Asaas também recusa com o MESMO code (`invalid_action`) e uma mensagem
+// genérica de serviço indisponível quando a subconta tem alguma restrição
+// de emissão de cobrança que não é simplesmente "aprovação pendente" (ex.:
+// limite de homologação do sandbox ainda não liberado, revisão de risco).
+// Isso persiste entre tentativas — não é passageiro como o rate limit — e
+// precisa aparecer pro ADMIN como algo que exige ação dele (ou da Asaas),
+// não só um "tente de novo" pro aluno. Marca `status: 'RESTRICAO'` com o
+// motivo crú e tenta registrar um diagnóstico (status de aprovação +
+// limites de cobrança) no log pra não depender de reproduzir o erro de
+// novo na próxima investigação.
+async function _mensagemErroCobranca(e, academiaId, subcontaApiKey) {
   const erroAsaas = e.response?.data?.errors?.[0];
   const msg = erroAsaas?.description || e.message;
   logger.warn(`criar cobrança: Asaas recusou (${academiaId}):`, e.response?.status, e.response?.data || e.message);
@@ -114,6 +126,25 @@ function _mensagemErroCobranca(e, academiaId) {
   if (msg.toLowerCase().includes('aprovad')) {
     db.doc(`academias/${academiaId}/integracoes/asaas`).update({ status: 'PENDENTE' }).catch(() => {});
     return msg;
+  }
+  if (erroAsaas?.code === 'invalid_action' && subcontaApiKey) {
+    let diagnostico = {};
+    try {
+      const subClient = asaasHttp(subcontaApiKey);
+      const [statusR, limitsR] = await Promise.allSettled([
+        subClient.get('/myAccount/status/'),
+        subClient.get('/payments/limits'),
+      ]);
+      if (statusR.status === 'fulfilled') diagnostico.accountStatus = statusR.value.data;
+      if (limitsR.status === 'fulfilled') diagnostico.paymentsLimits = limitsR.value.data;
+    } catch (_) { /* best-effort */ }
+    logger.error(`criar cobrança: restrição persistente na subconta (${academiaId}) — diagnóstico:`, JSON.stringify(diagnostico));
+    await db.doc(`academias/${academiaId}/integracoes/asaas`).update({
+      status: 'RESTRICAO',
+      restricaoMotivo: msg,
+      restricaoEm: admin.firestore.FieldValue.serverTimestamp(),
+    }).catch(() => {});
+    return 'Pagamentos estão temporariamente indisponíveis para esta academia. A administração já foi avisada e precisa verificar a conta de recebimento.';
   }
   return msg;
 }
@@ -355,11 +386,20 @@ exports.criarCobrancaPix = onCall(
     try {
       charge = await client.post('/payments', chargePayload);
     } catch (e) {
-      throw new HttpsError('internal', `Erro ao criar cobrança: ${_mensagemErroCobranca(e, academiaId)}`);
+      throw new HttpsError('internal', `Erro ao criar cobrança: ${await _mensagemErroCobranca(e, academiaId, subcontaApiKey)}`);
     }
 
     const chargeId = charge.data.id;
     const chargeStatus = charge.data.status;
+
+    // Uma cobrança criada com sucesso prova que a conta voltou a emitir
+    // normalmente — limpa um eventual status RESTRICAO anterior (ver
+    // _mensagemErroCobranca) pra não deixar o admin vendo um aviso obsoleto.
+    db.doc(`academias/${academiaId}/integracoes/asaas`).update({
+      status: 'ATIVO',
+      restricaoMotivo: admin.firestore.FieldValue.delete(),
+      restricaoEm: admin.firestore.FieldValue.delete(),
+    }).catch(() => {});
 
     await pagRef.update({
       asaasChargeId: chargeId,
@@ -642,11 +682,17 @@ async function _processarCobranca(academiaId, data) {
   try {
     charge = await client.post('/payments', chargePayload);
   } catch (e) {
-    throw new Error(`Erro ao criar cobrança: ${_mensagemErroCobranca(e, academiaId)}`);
+    throw new Error(`Erro ao criar cobrança: ${await _mensagemErroCobranca(e, academiaId, subcontaApiKey)}`);
   }
 
   const chargeId = charge.data.id;
   const chargeStatus = charge.data.status;
+
+  db.doc(`academias/${academiaId}/integracoes/asaas`).update({
+    status: 'ATIVO',
+    restricaoMotivo: admin.firestore.FieldValue.delete(),
+    restricaoEm: admin.firestore.FieldValue.delete(),
+  }).catch(() => {});
 
   await pagRef.update({
     asaasChargeId: chargeId,
@@ -1145,7 +1191,28 @@ async function _verificarStatus(academiaId) {
   // um tempo curto em vez de bater na Asaas de novo a cada chamada.
   const verificadoEm = cfgSnap.data()?.statusVerificadoEm?.toMillis?.();
   if (verificadoEm && Date.now() - verificadoEm < 90_000) {
-    return { configurado: true, subcontaId, status: cfgSnap.data().status, nomeAsaas: cfgSnap.data().nomeAsaas };
+    return {
+      configurado: true, subcontaId,
+      status: cfgSnap.data().status,
+      nomeAsaas: cfgSnap.data().nomeAsaas,
+      restricaoMotivo: cfgSnap.data().restricaoMotivo || null,
+    };
+  }
+
+  // RESTRICAO não é reavaliada por /myAccount/status: na prática já vimos
+  // essa rota responder "general: APPROVED" para uma subconta cujas
+  // cobranças a Asaas recusava com invalid_action — ou seja, "aprovada"
+  // não significa "pode emitir cobrança". O único jeito confiável de saber
+  // que a restrição acabou é uma cobrança ter sido criada com sucesso de
+  // novo (ver _mensagemErroCobranca / limpeza no sucesso de criarCobrancaPix
+  // e _processarCobranca). Então aqui só reporta o que já está salvo.
+  if (cfgSnap.data()?.status === 'RESTRICAO') {
+    return {
+      configurado: true, subcontaId,
+      status: 'RESTRICAO',
+      nomeAsaas: cfgSnap.data().nomeAsaas,
+      restricaoMotivo: cfgSnap.data().restricaoMotivo || null,
+    };
   }
 
   const client = asaasHttp(ASAAS_API_KEY.value());
