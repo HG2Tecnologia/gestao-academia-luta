@@ -1310,7 +1310,13 @@ async function _deletarSubconta(academiaId) {
   }
 
   if (contaRemovidaAsaas) {
-    await cfgRef.delete();
+    // A conta foi mesmo removida da Asaas — uma subconta futura pra essa
+    // academia será outra conta, com outra apiKey. Sem isto, _privado/asaas
+    // ficava com a apiKey antiga (sobrescrita corretamente na criação da
+    // próxima subconta) E com `pixKeyRegistrada: true` da conta antiga, que
+    // fazia _garantirChavePixEvp pular silenciosamente o registro da chave
+    // Pix pra subconta nova (flag não tem relação com a conta nova).
+    await Promise.all([cfgRef.delete(), _privRef(academiaId).delete()]);
   } else {
     // Conta ainda existe no Asaas (403 sandbox) — mantém subcontaId para reconexão futura
     await cfgRef.update({
