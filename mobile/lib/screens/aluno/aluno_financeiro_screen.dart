@@ -217,8 +217,13 @@ class _AlunoFinanceiroScreenState extends State<AlunoFinanceiroScreen> {
     if (!mounted) return;
     try {
       final lista = await firestoreService.getPagamentos(academiaId, alunoId: alunoId);
-      // Mesma conversão canônica de status usada em _load() (financeiro_resumo.dart).
-      final converted = montarCobrancasAluno(lista).map((c) {
+      // Mesma conversão canônica de status usada em _load() (financeiro_resumo.dart),
+      // incluindo o filtro de Desconsiderado — sem ele, essa sincronização em
+      // background (disparada sempre que há cobrança PENDING no Asaas) fazia o
+      // "Desconsiderado" reaparecer na lista do aluno depois do primeiro load.
+      final converted = montarCobrancasAluno(lista)
+          .where((c) => c.status != 'Desconsiderado')
+          .map((c) {
         final p = c.raw;
         return <String, dynamic>{
           ...p,
@@ -1153,8 +1158,11 @@ class _CobrancaCard extends StatelessWidget {
               ],
             ),
           ),
-          // Botão de pagamento para cobranças pendentes/atrasadas
-          if (pixDisponivel && (s == 'Pendente' || s == 'Atrasado'))
+          // Botão de pagamento para cobranças pendentes/atrasadas, e também
+          // Previsto (mês futuro) — o aluno pode querer adiantar a mensalidade
+          // do mês seguinte antes dela virar Pendente.
+          if (pixDisponivel &&
+              (s == 'Pendente' || s == 'Atrasado' || s == 'Previsto'))
             Container(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: SizedBox(

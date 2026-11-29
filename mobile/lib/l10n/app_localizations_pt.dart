@@ -2740,7 +2740,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get fiGenerateChargesExplain =>
-      'Gera a mensalidade do mês atual + 12 meses seguintes, pra todo aluno ativo com plano vinculado que ainda não tenha cobrança nesse mês. Quem já tem cobrança gerada não é afetado — idempotente, pode rodar quantas vezes quiser.';
+      'Gera a mensalidade do mês atual + 12 meses seguintes, pra todo aluno ativo com plano vinculado que ainda não tenha cobrança nesse mês. Quem já tem cobrança naquele mês não recebe outra — pode usar essa opção quantas vezes quiser, sem duplicar nada.';
 
   @override
   String fiGenerateChargesSuccess(int n) {

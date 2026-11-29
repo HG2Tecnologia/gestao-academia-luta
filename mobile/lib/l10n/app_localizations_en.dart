@@ -2725,7 +2725,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fiGenerateChargesExplain =>
-      'Generates charges for the current month + the next 12, for every active student with a plan who doesn\'t have a charge for that month yet. Students who already have a charge are untouched — idempotent, safe to run as many times as you want.';
+      'Generates charges for the current month + the next 12, for every active student with a plan who doesn\'t have a charge for that month yet. Anyone who already has a charge for a given month won\'t get a second one — use this as many times as you want, it never duplicates charges.';
 
   @override
   String fiGenerateChargesSuccess(int n) {
