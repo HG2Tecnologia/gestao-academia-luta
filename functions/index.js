@@ -292,7 +292,13 @@ exports.criarCobrancaPix = onCall(
       throw new HttpsError('failed-precondition', 'Esta academia ainda não configurou pagamentos via app.');
     }
     const { status } = cfgSnap.data();
-    if (status !== 'ATIVO') {
+    // RESTRICAO precisa continuar tentando: é como _mensagemErroCobranca
+    // detecta e sinaliza a restrição em primeiro lugar, e é uma cobrança
+    // criada com sucesso (não uma reconsulta de status) que confirma que a
+    // restrição acabou e limpa o status de volta pra ATIVO. Bloquear aqui
+    // deixava a academia travada em RESTRICAO pra sempre, mostrando a
+    // mensagem errada ("pendente de aprovação") em vez da real.
+    if (status !== 'ATIVO' && status !== 'RESTRICAO') {
       throw new HttpsError('failed-precondition', 'A conta de pagamentos está pendente de aprovação. Aguarde a liberação.');
     }
 
@@ -596,7 +602,10 @@ async function _processarCobranca(academiaId, data) {
   if (!cfgSnap.exists || !cfgSnap.data()?.subcontaId)
     throw new Error('Esta academia ainda não configurou pagamentos via app.');
   const { status } = cfgSnap.data();
-  if (status !== 'ATIVO')
+  // Ver nota equivalente em criarCobrancaPix: RESTRICAO precisa continuar
+  // tentando, senão nunca se autocura (só uma cobrança criada com sucesso
+  // limpa o status de volta pra ATIVO).
+  if (status !== 'ATIVO' && status !== 'RESTRICAO')
     throw new Error('A conta de pagamentos está pendente de aprovação. Aguarde a liberação.');
 
   const acadSnapCheck = await db.doc(`academias/${academiaId}`).get();
