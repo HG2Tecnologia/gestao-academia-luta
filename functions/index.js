@@ -824,8 +824,28 @@ async function _criarSubconta(academiaId) {
           subcontaApiKey = accRes.data?.apiKey || null;
         } catch (_) {}
       }
+
+      // A conta DESVINCULADO nunca foi excluída de verdade na Asaas (só o
+      // caso de 403 do sandbox, que preserva pra reconectar) — ela mantém
+      // todo o histórico de aprovação (conta bancária, documentação, etc.).
+      // Antes isto sempre jogava pra AGUARDANDO_CONTA_BANCARIA no sandbox,
+      // fazendo o admin preencher de novo dados bancários já aprovados.
+      // Agora consulta /myAccount/status (da própria subconta) pra saber
+      // de onde realmente continuar.
       const isSandboxRecon = ASAAS_BASE.includes('sandbox');
-      const newStatus = isSandboxRecon ? 'AGUARDANDO_CONTA_BANCARIA' : (subcontaApiKey ? 'AGUARDANDO_SMS' : 'AGUARDANDO_CONTA_BANCARIA');
+      let newStatus = isSandboxRecon ? 'AGUARDANDO_CONTA_BANCARIA' : (subcontaApiKey ? 'AGUARDANDO_SMS' : 'AGUARDANDO_CONTA_BANCARIA');
+      if (subcontaApiKey) {
+        try {
+          const subClient = asaasHttp(subcontaApiKey);
+          const statusR = await subClient.get('/myAccount/status/');
+          if (statusR.data?.bankAccountInfo === 'APPROVED') {
+            newStatus = statusR.data?.general === 'APPROVED' ? 'ATIVO' : 'PENDENTE';
+            if (newStatus === 'ATIVO') await _garantirChavePixEvp(academiaId, subcontaApiKey);
+          }
+        } catch (e) {
+          logger.warn(`_criarSubconta: falha ao consultar /myAccount/status na reconexão (${academiaId}):`, e.response?.status, e.response?.data || e.message);
+        }
+      }
       await Promise.all([
         cfgRef.update({ status: newStatus, desvinculadoEm: admin.firestore.FieldValue.delete() }),
         privRef.set({ subcontaApiKey }, { merge: true }),
