@@ -39,6 +39,9 @@ exports.manterContagemTurmasAtivas = planLimitsFunctions.manterContagemTurmasAti
 exports.manterContagemAlunosAtivos = planLimitsFunctions.manterContagemAlunosAtivos;
 exports.manterContagemFuncionarios = planLimitsFunctions.manterContagemFuncionarios;
 
+const parceriaFunctions = require("./parceria-functions");
+exports.aplicarCortesiaDeParceria = parceriaFunctions.aplicarCortesiaDeParceria;
+
 const financeFunctions = require("./finance-functions");
 exports.ensureChargesForPeriod = financeFunctions.ensureChargesForPeriod;
 exports.ensureChargesForNextMonths = financeFunctions.ensureChargesForNextMonths;
