@@ -62,6 +62,7 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
   bool _processandoFoto = false;
   bool _salvando = false;
   bool _erroCarregamento = false;
+  String? _erroDetalhe;
   List<_FaceCandidato> _candidatos = [];
   Set<String> _jaPresentes = {};
   Map<String, Map<String, dynamic>> _alunosPorId = {};
@@ -73,11 +74,45 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
     _preparar();
   }
 
+  void _reportarEMostrarErro(
+    String origem,
+    Object e,
+    StackTrace st,
+  ) {
+    FirebaseCrashlytics.instance.recordError(
+      e,
+      st,
+      reason: 'ChamadaFotoScreen.$origem falhou',
+    );
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(context.l10n.pfError),
+        content: SelectableText(
+          '$origem: $e',
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.commonClose),
+          ),
+        ],
+      ),
+    );
+  }
+
   String get _dataStr =>
       '${widget.data.year}-${widget.data.month.toString().padLeft(2, '0')}-${widget.data.day.toString().padLeft(2, '0')}';
 
   Future<void> _preparar() async {
-    if (mounted) setState(() => _erroCarregamento = false);
+    if (mounted) {
+      setState(() {
+        _erroCarregamento = false;
+        _erroDetalhe = null;
+      });
+    }
     try {
       final jaPresentesMap = await firestoreService.getPresencasPorAluno(
         widget.academiaId,
@@ -99,7 +134,12 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
         st,
         reason: 'ChamadaFotoScreen._preparar falhou',
       );
-      if (mounted) setState(() => _erroCarregamento = true);
+      if (mounted) {
+        setState(() {
+          _erroCarregamento = true;
+          _erroDetalhe = e.toString();
+        });
+      }
     } finally {
       if (mounted) setState(() => _carregandoModelo = false);
     }
@@ -253,17 +293,9 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
           );
         }
       }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _processandoFoto = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pfError),
-            backgroundColor: context.sem.danger,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+    } catch (e, st) {
+      if (mounted) setState(() => _processandoFoto = false);
+      _reportarEMostrarErro('_tirarFoto', e, st);
     }
   }
 
@@ -486,16 +518,8 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
         );
         Navigator.pop(context, true);
       }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pfError),
-            backgroundColor: context.sem.danger,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+    } catch (e, st) {
+      _reportarEMostrarErro('_confirmarTudo', e, st);
     } finally {
       if (mounted) setState(() => _salvando = false);
     }
@@ -538,6 +562,18 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
                       style: TextStyle(color: context.c.onSurfaceVariant),
                       textAlign: TextAlign.center,
                     ),
+                    if (_erroDetalhe != null) ...[
+                      const SizedBox(height: 12),
+                      SelectableText(
+                        _erroDetalhe!,
+                        style: TextStyle(
+                          color: context.c.onSurfaceVariant,
+                          fontSize: 12,
+                          fontFamily: 'monospace',
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed: () {

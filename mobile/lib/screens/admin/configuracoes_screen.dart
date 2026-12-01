@@ -132,7 +132,7 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
       _notifGraduacaoPresencasMinimas =
           (dados['notif_graduacao_presencas_minimas'] as num?)?.toInt() ?? 40;
       _reconhecimentoFacialAtivo =
-          dados['reconhecimento_facial_ativo'] as bool? ?? false;
+          dados['reconhecimento_facial_ativo'] as bool? ?? true;
       if (mounted) setState(() => _loading = false);
     } catch (_) {
       if (mounted) {

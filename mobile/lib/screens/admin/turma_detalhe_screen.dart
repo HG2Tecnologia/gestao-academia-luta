@@ -263,7 +263,7 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
           _aptosGraduar = aptosSet;
           _temOrdemManual = temOrdemManual;
           _reconhecimentoFacialAtivo =
-              academiaData?['reconhecimento_facial_ativo'] == true;
+              academiaData?['reconhecimento_facial_ativo'] as bool? ?? true;
           _podeReordenar =
               !_pm ||
               (user?.temPermissao('acesso_turmas_todas') ?? false) ||
