@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -89,7 +90,15 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
           _jaPresentes = jaPresentesMap.keys.toSet();
         });
       }
-    } catch (_) {
+    } catch (e, st) {
+      // Sem isso, o erro fica só dentro desse catch — nunca chega no
+      // handler global (FlutterError.onError/PlatformDispatcher.onError),
+      // então nunca aparece no Crashlytics. Precisa reportar explícito.
+      FirebaseCrashlytics.instance.recordError(
+        e,
+        st,
+        reason: 'ChamadaFotoScreen._preparar falhou',
+      );
       if (mounted) setState(() => _erroCarregamento = true);
     } finally {
       if (mounted) setState(() => _carregandoModelo = false);
