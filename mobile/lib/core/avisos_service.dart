@@ -239,7 +239,10 @@ class _AvisoStepDialogState extends State<_AvisoStepDialog> {
       backgroundColor: context.c.surface,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: context.c.primary, width: 1.5),
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 460,

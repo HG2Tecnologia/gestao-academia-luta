@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/context_ext.dart';
 
@@ -144,6 +145,36 @@ class _AdminFaqScreenState extends State<AdminFaqScreen> {
     super.dispose();
   }
 
+  Future<void> _confirmarAbrirWhatsapp(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: context.c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: context.c.primary, width: 1.5),
+        ),
+        title: const Text('Entrar no grupo de transmissão'),
+        content: const Text(
+          'Você vai ser direcionado para o WhatsApp, onde pode entrar na '
+          'nossa lista de transmissão — é por lá que avisamos sobre '
+          'novidades, correções e outras informações importantes.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Fechar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Seguir para o WhatsApp'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _abrirLink(_whatsLink);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -157,10 +188,21 @@ class _AdminFaqScreenState extends State<AdminFaqScreen> {
         ),
       ),
       floatingActionButton: _whatsAtivo && _whatsLink.isNotEmpty
-          ? FloatingActionButton(
+          ? FloatingActionButton.extended(
               backgroundColor: const Color(0xFF25D366),
-              onPressed: () => _abrirLink(_whatsLink),
-              child: const Icon(Icons.chat_rounded, color: Colors.white),
+              onPressed: () => _confirmarAbrirWhatsapp(context),
+              icon: const FaIcon(
+                FontAwesomeIcons.whatsapp,
+                color: Colors.white,
+                size: 20,
+              ),
+              label: const Text(
+                'Entrar no grupo de transmissão',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             )
           : null,
       body: Column(
