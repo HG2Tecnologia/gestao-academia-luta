@@ -60,6 +60,7 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
   bool _carregandoModelo = true;
   bool _processandoFoto = false;
   bool _salvando = false;
+  bool _erroCarregamento = false;
   List<_FaceCandidato> _candidatos = [];
   Set<String> _jaPresentes = {};
   Map<String, Map<String, dynamic>> _alunosPorId = {};
@@ -75,17 +76,23 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
       '${widget.data.year}-${widget.data.month.toString().padLeft(2, '0')}-${widget.data.day.toString().padLeft(2, '0')}';
 
   Future<void> _preparar() async {
-    final jaPresentesMap = await firestoreService.getPresencasPorAluno(
-      widget.academiaId,
-      widget.turmaId,
-      _dataStr,
-    );
-    await FaceRecognitionService.preload();
-    if (mounted) {
-      setState(() {
-        _jaPresentes = jaPresentesMap.keys.toSet();
-        _carregandoModelo = false;
-      });
+    if (mounted) setState(() => _erroCarregamento = false);
+    try {
+      final jaPresentesMap = await firestoreService.getPresencasPorAluno(
+        widget.academiaId,
+        widget.turmaId,
+        _dataStr,
+      );
+      await FaceRecognitionService.preload();
+      if (mounted) {
+        setState(() {
+          _jaPresentes = jaPresentesMap.keys.toSet();
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _erroCarregamento = true);
+    } finally {
+      if (mounted) setState(() => _carregandoModelo = false);
     }
   }
 
@@ -504,6 +511,36 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
       ),
       body: _carregandoModelo
           ? Center(child: CircularProgressIndicator(color: context.c.primary))
+          : _erroCarregamento
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      color: context.c.onSurfaceVariant,
+                      size: 40,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      context.l10n.pfError,
+                      style: TextStyle(color: context.c.onSurfaceVariant),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () {
+                        setState(() => _carregandoModelo = true);
+                        _preparar();
+                      },
+                      child: Text(context.l10n.commonRetry),
+                    ),
+                  ],
+                ),
+              ),
+            )
           : SafeArea(
               child: Column(
                 children: [
