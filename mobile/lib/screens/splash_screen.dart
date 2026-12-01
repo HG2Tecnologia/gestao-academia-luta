@@ -115,8 +115,16 @@ class _SplashScreenState extends State<SplashScreen>
     await VersionCheckService.check(context);
     if (!mounted) return;
 
-    // Verifica estado de autenticação do Firebase
-    final firebaseUser = FirebaseAuth.instance.currentUser;
+    // Verifica estado de autenticação do Firebase. Usa authStateChanges()
+    // em vez de ler currentUser direto: depois que o processo é morto (não
+    // só backgrounded) e o app reabre, o SDK nativo do Firebase Auth no
+    // Android restaura a sessão salva em disco de forma assíncrona — ler
+    // currentUser cedo demais pode pegar null mesmo com sessão válida
+    // persistida, deslogando o usuário à toa. authStateChanges() sempre
+    // emite um primeiro valor já resolvido (com a sessão restaurada, se
+    // houver), então aguardar esse evento evita a corrida.
+    final firebaseUser = await FirebaseAuth.instance.authStateChanges().first;
+    if (!mounted) return;
     if (firebaseUser == null) {
       if (mounted) context.go('/boas-vindas');
       return;
