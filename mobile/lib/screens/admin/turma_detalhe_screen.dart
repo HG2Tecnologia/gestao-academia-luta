@@ -137,9 +137,14 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
       if (_tabCtrl.index == 1 && !_tabCtrl.indexIsChanging) _loadPresencaData();
     });
     _ctrl.addListener(_filtrar);
-    _load();
-    // O listener do TabController não dispara para o índice inicial.
-    if (_tabCtrl.index == 1) _loadPresencaData();
+    _load().then((_) {
+      // O listener do TabController não dispara para o índice inicial —
+      // e _academiaId só fica pronto depois que _load() termina (por isso
+      // não dava pra chamar isso direto aqui, sem o then: quem entrava já
+      // na aba de Presença via atalho via a lista sempre vazia, porque
+      // _loadPresencaData() aborta de cara se _academiaId ainda for nulo).
+      if (_tabCtrl.index == 1) _loadPresencaData();
+    });
   }
 
   @override

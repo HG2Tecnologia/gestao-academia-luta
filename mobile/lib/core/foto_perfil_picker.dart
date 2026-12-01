@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
@@ -19,6 +18,20 @@ List<int>? comprimirFotoPerfil(Uint8List bytes) {
     height: decoded.width > decoded.height ? -1 : 300,
   );
   return img.encodeJpg(resized, quality: 75);
+}
+
+/// Mesma lógica da foto de perfil, mas pra imagem de capa de notícia —
+/// maior (serve pra banner, não avatar), mas ainda bem abaixo do limite de
+/// 1MB por documento do Firestore mesmo depois do overhead do base64.
+List<int>? comprimirImagemNoticia(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) return null;
+  final resized = img.copyResize(
+    decoded,
+    width: decoded.width > decoded.height ? 1280 : -1,
+    height: decoded.width > decoded.height ? -1 : 1280,
+  );
+  return img.encodeJpg(resized, quality: 80);
 }
 
 /// Fluxo completo de foto de perfil: escolhe câmera ou galeria, deixa
