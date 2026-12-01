@@ -83,6 +83,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // FAQ dinâmico e avisos dinâmicos (modal de novidades) — conteúdo global,
+    // igual pra todas as academias. Só leitura pelo cliente; escrita é sempre
+    // via Admin SDK/console (script de seed ou edição manual no Firestore).
+    match /faq_itens/{doc} {
+      allow read: if isAuth();
+      allow write: if false;
+    }
+
+    match /avisos/{doc} {
+      allow read: if isAuth();
+      allow write: if false;
+    }
+
     // Campos de assinatura (Sensei PRO) — nunca escritos pelo cliente. Só as
     // Cloud Functions `ativarAssinaturaIOS`/`ativarAssinaturaAndroid`
     // escrevem aqui, via Admin SDK (que ignora estas regras), depois de

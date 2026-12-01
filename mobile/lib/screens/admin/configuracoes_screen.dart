@@ -16,8 +16,7 @@ import '../../core/firestore_service.dart';
 import '../../core/paywall_modal.dart';
 import '../../core/plan_service.dart';
 import '../../core/pro_gate.dart';
-import '../../core/release_notes.dart';
-import '../../core/whats_new_service.dart';
+import '../shared/avisos_historico_screen.dart';
 import '../../core/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import 'modalidades_screen.dart';
@@ -525,11 +524,12 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
                             ),
                             _NavRow(
                               icon: Icons.auto_awesome_rounded,
-                              titulo: l.rnMenuEntry,
-                              subtitulo: l.rnSubtitle,
-                              onTap: () => WhatsNewService.showManually(
-                                context,
-                                viewer: ReleaseViewer.academy,
+                              titulo: 'Avisos e novidades',
+                              subtitulo: 'Veja o que mudou recentemente',
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const AvisosHistoricoScreen(),
+                                ),
                               ),
                             ),
                           ],
