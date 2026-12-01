@@ -350,6 +350,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get menuSettings => 'Settings';
 
   @override
+  String get menuFaq => 'FAQ — How to use the app';
+
+  @override
   String get menuSignOut => 'Sign out';
 
   @override

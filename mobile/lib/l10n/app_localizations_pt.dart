@@ -354,6 +354,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get menuSettings => 'Configurações';
 
   @override
+  String get menuFaq => 'FAQ — Como usar o app';
+
+  @override
   String get menuSignOut => 'Sair';
 
   @override

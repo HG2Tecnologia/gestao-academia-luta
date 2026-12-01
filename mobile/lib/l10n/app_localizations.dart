@@ -686,6 +686,12 @@ abstract class AppLocalizations {
   /// **'Configurações'**
   String get menuSettings;
 
+  /// No description provided for @menuFaq.
+  ///
+  /// In pt, this message translates to:
+  /// **'FAQ — Como usar o app'**
+  String get menuFaq;
+
   /// No description provided for @menuSignOut.
   ///
   /// In pt, this message translates to:

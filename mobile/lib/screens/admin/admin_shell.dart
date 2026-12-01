@@ -277,6 +277,15 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
                       context.push('/admin/dashboard/configuracoes');
                     },
                   ),
+                  _DrawerItem(
+                    icon: Icons.help_outline_rounded,
+                    label: l.menuFaq,
+                    selected: false,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push('/admin/faq');
+                    },
+                  ),
                 ],
               ),
             ),

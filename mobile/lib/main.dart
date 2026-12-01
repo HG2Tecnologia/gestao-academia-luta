@@ -62,6 +62,7 @@ import 'screens/shared/qr_scan_screen.dart';
 import 'screens/shared/relatorio_presencas_screen.dart';
 import 'screens/noticias_screen.dart';
 import 'screens/admin/admin_noticias_screen.dart';
+import 'screens/admin/faq_screen.dart';
 import 'screens/admin/grupos_familiares_screen.dart';
 import 'screens/admin/admin_pesquisa_screen.dart';
 import 'screens/admin/admin_pesquisa_templates_screen.dart';
@@ -169,6 +170,7 @@ final _router = GoRouter(
       path: '/admin/noticias',
       builder: (_, __) => const AdminNoticiasScreen(),
     ),
+    GoRoute(path: '/admin/faq', builder: (_, __) => const AdminFaqScreen()),
     GoRoute(
       path: '/admin/grupos-familiares',
       builder: (_, __) => const AdminGruposFamiliaresScreen(),
