@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'theme/context_ext.dart';
@@ -48,7 +49,8 @@ IconData _resolverIconeAviso(String? chave) =>
 class AvisoBotao {
   final String label;
   final String? url;
-  const AvisoBotao({required this.label, this.url});
+  final String? rota;
+  const AvisoBotao({required this.label, this.url, this.rota});
 }
 
 class Aviso {
@@ -98,9 +100,23 @@ class Aviso {
         url: (d['botao_principal_url'] as String?)?.trim().isNotEmpty == true
             ? (d['botao_principal_url'] as String).trim()
             : null,
+        rota: (d['botao_principal_rota'] as String?)?.trim().isNotEmpty == true
+            ? (d['botao_principal_rota'] as String).trim()
+            : null,
       ),
       secundario: (d['botao_secundario_label'] as String?)?.isNotEmpty == true
-          ? AvisoBotao(label: d['botao_secundario_label'] as String)
+          ? AvisoBotao(
+              label: d['botao_secundario_label'] as String,
+              url: (d['botao_secundario_url'] as String?)?.trim().isNotEmpty ==
+                      true
+                  ? (d['botao_secundario_url'] as String).trim()
+                  : null,
+              rota:
+                  (d['botao_secundario_rota'] as String?)?.trim().isNotEmpty ==
+                      true
+                  ? (d['botao_secundario_rota'] as String).trim()
+                  : null,
+            )
           : null,
     );
   }
@@ -166,7 +182,8 @@ abstract final class AvisosService {
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => _AvisoStepDialog(avisos: pendentes),
+        builder: (_) =>
+            _AvisoStepDialog(avisos: pendentes, rootContext: context),
       );
     } catch (_) {
       // Nunca bloqueia o uso do app.
@@ -181,9 +198,10 @@ Future<void> _abrirLinkAviso(String url) async {
 }
 
 class _AvisoStepDialog extends StatefulWidget {
-  const _AvisoStepDialog({required this.avisos});
+  const _AvisoStepDialog({required this.avisos, required this.rootContext});
 
   final List<Aviso> avisos;
+  final BuildContext rootContext;
 
   @override
   State<_AvisoStepDialog> createState() => _AvisoStepDialogState();
@@ -194,6 +212,14 @@ class _AvisoStepDialogState extends State<_AvisoStepDialog> {
 
   Future<void> _responder(AvisoBotao botao) async {
     await AvisosService._marcarVisto(widget.avisos[_indice]);
+    if (botao.rota != null) {
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+      if (widget.rootContext.mounted) {
+        widget.rootContext.push(botao.rota!);
+      }
+      return;
+    }
     if (botao.url != null) await _abrirLinkAviso(botao.url!);
     if (!mounted) return;
     if (_indice < widget.avisos.length - 1) {
