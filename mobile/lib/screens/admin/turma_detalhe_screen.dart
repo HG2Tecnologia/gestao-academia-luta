@@ -2043,6 +2043,12 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
                     // alunos, e _alunos (passado por referência à tela)
                     // só reflete isso depois de um _load() de verdade.
                     _load();
+                    // _load() não toca em _presentesNaData/_presencaIds —
+                    // só _loadPresencaData() faz isso (ver listener do
+                    // TabController acima). Sem isso, quem marcou presença
+                    // na chamada por foto só via o aluno virar "presente"
+                    // depois de trocar de aba e voltar.
+                    _loadPresencaData();
                   });
                 },
                 icon: const Icon(Icons.camera_alt_rounded, size: 18),
@@ -2144,10 +2150,13 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
                           ),
                         );
                       }
-                      return ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        itemCount: lista.length,
-                        itemBuilder: (_, i) => _buildPresencaCard(lista[i]),
+                      return RefreshIndicator(
+                        onRefresh: _loadPresencaData,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          itemCount: lista.length,
+                          itemBuilder: (_, i) => _buildPresencaCard(lista[i]),
+                        ),
                       );
                     },
                   ),
