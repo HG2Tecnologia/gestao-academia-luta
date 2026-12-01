@@ -214,7 +214,15 @@ class _AdminFaqScreenState extends State<AdminFaqScreen> {
                   );
                 }
                 return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    0,
+                    12,
+                    // Espaço extra no fim pra última categoria expandida não
+                    // ficar escondida atrás do FAB do WhatsApp nem da barra
+                    // de navegação do sistema (visto no Android do sócio).
+                    24 + MediaQuery.of(context).padding.bottom + 72,
+                  ),
                   itemCount: categorias.length,
                   itemBuilder: (_, i) =>
                       _CategoriaCard(categoria: categorias[i], busca: _busca),
