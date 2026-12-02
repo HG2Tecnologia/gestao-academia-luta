@@ -137,9 +137,14 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
       if (_tabCtrl.index == 1 && !_tabCtrl.indexIsChanging) _loadPresencaData();
     });
     _ctrl.addListener(_filtrar);
-    _load();
-    // O listener do TabController não dispara para o índice inicial.
-    if (_tabCtrl.index == 1) _loadPresencaData();
+    _load().then((_) {
+      // O listener do TabController não dispara para o índice inicial —
+      // e _academiaId só fica pronto depois que _load() termina (por isso
+      // não dava pra chamar isso direto aqui, sem o then: quem entrava já
+      // na aba de Presença via atalho via a lista sempre vazia, porque
+      // _loadPresencaData() aborta de cara se _academiaId ainda for nulo).
+      if (_tabCtrl.index == 1) _loadPresencaData();
+    });
   }
 
   @override
@@ -263,7 +268,7 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
           _aptosGraduar = aptosSet;
           _temOrdemManual = temOrdemManual;
           _reconhecimentoFacialAtivo =
-              academiaData?['reconhecimento_facial_ativo'] == true;
+              academiaData?['reconhecimento_facial_ativo'] as bool? ?? true;
           _podeReordenar =
               !_pm ||
               (user?.temPermissao('acesso_turmas_todas') ?? false) ||
@@ -2043,6 +2048,12 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
                     // alunos, e _alunos (passado por referência à tela)
                     // só reflete isso depois de um _load() de verdade.
                     _load();
+                    // _load() não toca em _presentesNaData/_presencaIds —
+                    // só _loadPresencaData() faz isso (ver listener do
+                    // TabController acima). Sem isso, quem marcou presença
+                    // na chamada por foto só via o aluno virar "presente"
+                    // depois de trocar de aba e voltar.
+                    _loadPresencaData();
                   });
                 },
                 icon: const Icon(Icons.camera_alt_rounded, size: 18),
@@ -2144,10 +2155,13 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
                           ),
                         );
                       }
-                      return ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        itemCount: lista.length,
-                        itemBuilder: (_, i) => _buildPresencaCard(lista[i]),
+                      return RefreshIndicator(
+                        onRefresh: _loadPresencaData,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          itemCount: lista.length,
+                          itemBuilder: (_, i) => _buildPresencaCard(lista[i]),
+                        ),
                       );
                     },
                   ),

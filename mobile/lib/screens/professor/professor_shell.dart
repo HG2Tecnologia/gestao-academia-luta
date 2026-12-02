@@ -9,8 +9,7 @@ import '../../l10n/app_localizations.dart';
 import '../../core/drawer_helper.dart';
 import '../../core/perfil_switch.dart';
 import '../../core/profile_session_service.dart';
-import '../../core/whats_new_service.dart';
-import '../../core/release_notes.dart';
+import '../../core/avisos_service.dart';
 
 class ProfessorShell extends StatefulWidget {
   const ProfessorShell({super.key, required this.shell});
@@ -79,7 +78,7 @@ class _ProfessorShellState extends State<ProfessorShell>
     _carregarPermissoes();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        WhatsNewService.checkAndShow(context, viewer: ReleaseViewer.academy);
+        AvisosService.checkAndShow(context, perfil: AvisoPerfil.academia);
         AppReviewService.registrarAberturaEPerguntar(context, papel: 'professor');
       }
     });

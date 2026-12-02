@@ -233,6 +233,12 @@ test("Admin não consegue se auto-conceder o plano Pro escrevendo plano_tipo dir
       plano_ambiente: "production",
     }),
   );
+  // academia_parceira também é protegido: é só a HG2 quem decide quem é
+  // parceiro (e, via trigger, quem ganha Pro de cortesia por isso) — não o
+  // Admin da própria academia.
+  await assertFails(
+    firestore.doc("academias/academy-fixture").update({ academia_parceira: true }),
+  );
 });
 
 test("Admin continua editando normalmente os outros campos da academia (não regride)", async () => {

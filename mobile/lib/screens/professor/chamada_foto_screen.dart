@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -60,6 +61,8 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
   bool _carregandoModelo = true;
   bool _processandoFoto = false;
   bool _salvando = false;
+  bool _erroCarregamento = false;
+  String? _erroDetalhe;
   List<_FaceCandidato> _candidatos = [];
   Set<String> _jaPresentes = {};
   Map<String, Map<String, dynamic>> _alunosPorId = {};
@@ -71,21 +74,74 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
     _preparar();
   }
 
+  void _reportarEMostrarErro(
+    String origem,
+    Object e,
+    StackTrace st,
+  ) {
+    FirebaseCrashlytics.instance.recordError(
+      e,
+      st,
+      reason: 'ChamadaFotoScreen.$origem falhou',
+    );
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(context.l10n.pfError),
+        content: SelectableText(
+          '$origem: $e',
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.commonClose),
+          ),
+        ],
+      ),
+    );
+  }
+
   String get _dataStr =>
       '${widget.data.year}-${widget.data.month.toString().padLeft(2, '0')}-${widget.data.day.toString().padLeft(2, '0')}';
 
   Future<void> _preparar() async {
-    final jaPresentesMap = await firestoreService.getPresencasPorAluno(
-      widget.academiaId,
-      widget.turmaId,
-      _dataStr,
-    );
-    await FaceRecognitionService.preload();
     if (mounted) {
       setState(() {
-        _jaPresentes = jaPresentesMap.keys.toSet();
-        _carregandoModelo = false;
+        _erroCarregamento = false;
+        _erroDetalhe = null;
       });
+    }
+    try {
+      final jaPresentesMap = await firestoreService.getPresencasPorAluno(
+        widget.academiaId,
+        widget.turmaId,
+        _dataStr,
+      );
+      await FaceRecognitionService.preload();
+      if (mounted) {
+        setState(() {
+          _jaPresentes = jaPresentesMap.keys.toSet();
+        });
+      }
+    } catch (e, st) {
+      // Sem isso, o erro fica só dentro desse catch — nunca chega no
+      // handler global (FlutterError.onError/PlatformDispatcher.onError),
+      // então nunca aparece no Crashlytics. Precisa reportar explícito.
+      FirebaseCrashlytics.instance.recordError(
+        e,
+        st,
+        reason: 'ChamadaFotoScreen._preparar falhou',
+      );
+      if (mounted) {
+        setState(() {
+          _erroCarregamento = true;
+          _erroDetalhe = e.toString();
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _carregandoModelo = false);
     }
   }
 
@@ -237,17 +293,9 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
           );
         }
       }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _processandoFoto = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pfError),
-            backgroundColor: context.sem.danger,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+    } catch (e, st) {
+      if (mounted) setState(() => _processandoFoto = false);
+      _reportarEMostrarErro('_tirarFoto', e, st);
     }
   }
 
@@ -470,16 +518,8 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
         );
         Navigator.pop(context, true);
       }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pfError),
-            backgroundColor: context.sem.danger,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+    } catch (e, st) {
+      _reportarEMostrarErro('_confirmarTudo', e, st);
     } finally {
       if (mounted) setState(() => _salvando = false);
     }
@@ -504,6 +544,48 @@ class _ChamadaFotoScreenState extends State<ChamadaFotoScreen> {
       ),
       body: _carregandoModelo
           ? Center(child: CircularProgressIndicator(color: context.c.primary))
+          : _erroCarregamento
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      color: context.c.onSurfaceVariant,
+                      size: 40,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      context.l10n.pfError,
+                      style: TextStyle(color: context.c.onSurfaceVariant),
+                      textAlign: TextAlign.center,
+                    ),
+                    if (_erroDetalhe != null) ...[
+                      const SizedBox(height: 12),
+                      SelectableText(
+                        _erroDetalhe!,
+                        style: TextStyle(
+                          color: context.c.onSurfaceVariant,
+                          fontSize: 12,
+                          fontFamily: 'monospace',
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () {
+                        setState(() => _carregandoModelo = true);
+                        _preparar();
+                      },
+                      child: Text(context.l10n.commonRetry),
+                    ),
+                  ],
+                ),
+              ),
+            )
           : SafeArea(
               child: Column(
                 children: [

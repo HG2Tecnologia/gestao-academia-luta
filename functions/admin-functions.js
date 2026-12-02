@@ -76,30 +76,43 @@ async function collectRelatedUids(targetData) {
   const docUid = targetData.firebaseUid || targetData.firebase_uid;
   if (docUid) uids.add(docUid);
 
+  // 1 e 2 são independentes entre si (e cada uma internamente também) —
+  // disparadas juntas em vez de uma fila sequencial de chamadas de rede
+  // (Admin Auth API/Firestore), que é o que fazia esse passo demorar mais
+  // do que precisava em todo fluxo de criar/editar aluno e redefinir senha.
+
   // 1. Contas Auth pelos e-mails de login (real + sintéticos do telefone).
-  for (const email of authEmails) {
-    try {
-      const user = await auth.getUserByEmail(email);
-      if (user) uids.add(user.uid);
-    } catch (error) {
-      if (error.code !== "auth/user-not-found") throw error;
-    }
-  }
+  const buscasPorEmail = Promise.all(
+    authEmails.map(async (email) => {
+      try {
+        const user = await auth.getUserByEmail(email);
+        return user?.uid || null;
+      } catch (error) {
+        if (error.code === "auth/user-not-found") return null;
+        throw error;
+      }
+    }),
+  );
 
   // 2. Outros perfis (usuarios/funcionarios) que compartilham o mesmo
   //    telefone/e-mail — cada um pode apontar para uma conta Auth diferente
   //    (o cenário quebrado que queremos costurar). Reaproveita a busca já
   //    testada do fluxo de identidade.
-  for (const identifier of [phoneCanonical, realEmail].filter(Boolean)) {
-    try {
-      const { profiles } = await findProfiles(identifier);
-      for (const profile of profiles) {
-        if (profile.firebaseUid) uids.add(profile.firebaseUid);
+  const buscasPorPerfil = Promise.all(
+    [phoneCanonical, realEmail].filter(Boolean).map(async (identifier) => {
+      try {
+        const { profiles } = await findProfiles(identifier);
+        return profiles.map((profile) => profile.firebaseUid).filter(Boolean);
+      } catch (error) {
+        if (error.code === "invalid-argument") return [];
+        throw error;
       }
-    } catch (error) {
-      if (error.code !== "invalid-argument") throw error;
-    }
-  }
+    }),
+  );
+
+  const [uidsPorEmail, uidsPorPerfil] = await Promise.all([buscasPorEmail, buscasPorPerfil]);
+  for (const uid of uidsPorEmail) if (uid) uids.add(uid);
+  for (const lista of uidsPorPerfil) for (const uid of lista) uids.add(uid);
 
   // Autocorreção de drift: um `firebaseUid` salvo no perfil (ou achado em
   // outro perfil do mesmo contato) pode apontar pra uma conta Auth que não
@@ -199,16 +212,23 @@ async function provisionAccount({ academiaId, colecao, usuarioId, targetData, re
   }
 
   // Reaproveita conta existente (irmão no mesmo número, corrida, recadastro).
-  const candidates = new Set([loginEmail, ...syntheticAuthEmails(phoneCanonical || ""), realEmail].filter(Boolean));
-  let uid = null;
-  for (const email of candidates) {
-    try {
-      const user = await auth.getUserByEmail(email);
-      if (user) { uid = user.uid; break; }
-    } catch (error) {
-      if (error.code !== "auth/user-not-found") throw error;
-    }
-  }
+  // Checa todos os candidatos em paralelo — o caminho mais comum (contato
+  // novo, nenhuma conta ainda) é também o pior caso do antigo loop
+  // sequencial, já que teria que esgotar todos pra concluir "não existe".
+  const candidates = [...new Set([loginEmail, ...syntheticAuthEmails(phoneCanonical || ""), realEmail].filter(Boolean))];
+  const resultados = await Promise.all(
+    candidates.map(async (email) => {
+      try {
+        const user = await auth.getUserByEmail(email);
+        return user || null;
+      } catch (error) {
+        if (error.code === "auth/user-not-found") return null;
+        throw error;
+      }
+    }),
+  );
+  const encontrado = resultados.find(Boolean);
+  let uid = encontrado ? encontrado.uid : null;
 
   let authUserEmail = loginEmail;
   if (uid) {
@@ -436,12 +456,16 @@ async function executarAdminResetPassword(request) {
       await marcarTrocaObrigatoria(uid, authority.nome, request.auth.uid);
       contasAtingidas.push(uid);
     } else {
-      for (const uid of alvo) {
-        await auth.updateUser(uid, { password: temporaryPassword });
-        await auth.revokeRefreshTokens(uid);
-        await marcarTrocaObrigatoria(uid, authority.nome, request.auth.uid);
-        contasAtingidas.push(uid);
-      }
+      // Contas diferentes são independentes entre si — só a sequência DENTRO
+      // de cada uma (senha -> revogar -> marcar) precisa ser mantida.
+      await Promise.all(
+        alvo.map(async (uid) => {
+          await auth.updateUser(uid, { password: temporaryPassword });
+          await auth.revokeRefreshTokens(uid);
+          await marcarTrocaObrigatoria(uid, authority.nome, request.auth.uid);
+        }),
+      );
+      contasAtingidas.push(...alvo);
       // O perfil alvo não estava vinculado a nenhuma conta, mas achamos uma
       // (irmão) — vincula para o login desse perfil funcionar.
       if (!docUid) {
@@ -458,16 +482,18 @@ async function executarAdminResetPassword(request) {
     // `completeMandatoryPasswordChange` a apaga). É forçada a trocar no 1º
     // login. Atualiza em TODO perfil vinculado a cada conta afetada — numa
     // conta compartilhada entre irmãos, todos precisam mostrar a senha atual.
-    for (const uidAfetado of contasAtingidas) {
-      await atualizarSenhaTemporariaEmPerfisVinculados({
-        uid: uidAfetado,
-        temporaryPassword,
-        authorityNome: authority.nome,
-        academiaId,
-        colecao,
-        usuarioId,
-      });
-    }
+    await Promise.all(
+      contasAtingidas.map((uidAfetado) =>
+        atualizarSenhaTemporariaEmPerfisVinculados({
+          uid: uidAfetado,
+          temporaryPassword,
+          authorityNome: authority.nome,
+          academiaId,
+          colecao,
+          usuarioId,
+        }),
+      ),
+    );
   }
 
   await db.collection("academias").doc(academiaId).collection("auditoria").add({

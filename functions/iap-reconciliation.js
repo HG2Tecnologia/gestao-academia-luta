@@ -10,9 +10,10 @@
  * `plano_origem === "loja"`: consulta a loja de verdade (App Store Server
  * API / Play Developer API) antes de decidir — pode ser só uma notificação
  * perdida, não necessariamente uma assinatura morta.
- * `plano_origem` em "cortesia"/"manual": nunca consulta loja nenhuma — só
- * revoga quando o prazo (`plano_expiracao`) já passou. Sem prazo definido,
- * nunca mexe (cortesia sem validade = vale até alguém mudar na mão).
+ * `plano_origem` em "cortesia"/"manual"/"parceria": nunca consulta loja
+ * nenhuma — só revoga quando o prazo (`plano_expiracao`) já passou. Sem
+ * prazo definido, nunca mexe (cortesia sem validade = vale até alguém
+ * mudar na mão — "parceria" nem costuma ter prazo, ver parceria-functions.js).
  *
  * Pré-requisito pra funcionar no lado iOS: gerar uma chave da App Store
  * Server API (App Store Connect → Users and Access → Integrations →
@@ -125,7 +126,7 @@ async function processarReconciliacaoAssinaturas() {
     const academiaId = doc.id;
     const d = doc.data();
     try {
-      if (d.plano_origem === "cortesia" || d.plano_origem === "manual") {
+      if (d.plano_origem === "cortesia" || d.plano_origem === "manual" || d.plano_origem === "parceria") {
         // Sem prazo definido, cortesia nunca é mexida por aqui.
         if (d.plano_expiracao) {
           await revogarAssinatura({

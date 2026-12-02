@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/auth_storage.dart';
+import '../../core/foto_perfil_picker.dart';
 import '../../core/theme/context_ext.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/firestore_service.dart';
@@ -393,18 +396,13 @@ class _NoticiaFormScreenState extends State<_NoticiaFormScreen> {
     if (result == null || result.files.isEmpty) return;
     final bytes = result.files.first.bytes;
     if (bytes == null) return;
-    if (bytes.length > 3 * 1024 * 1024) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_l.newsImageTooLarge),
-            backgroundColor: context.sem.danger,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      return;
-    }
-    setState(() => _imagemBase64 = base64Encode(bytes));
+    // Antes disso o limite era 3MB de bytes CRUS sem compressão — vira
+    // ~4MB em base64, muito acima do limite de 1MB por documento do
+    // Firestore, e a gravação falhava (silenciosamente, só "erro ao
+    // salvar"). Agora comprime igual já fazíamos pra foto de perfil.
+    final compressed = await compute(comprimirImagemNoticia, bytes);
+    if (compressed == null) return;
+    setState(() => _imagemBase64 = base64Encode(compressed));
   }
 
   Future<void> _salvar() async {
@@ -449,7 +447,12 @@ class _NoticiaFormScreenState extends State<_NoticiaFormScreen> {
       }
       widget.onSalvo();
       if (mounted) Navigator.pop(context);
-    } catch (_) {
+    } catch (e, st) {
+      FirebaseCrashlytics.instance.recordError(
+        e,
+        st,
+        reason: 'AdminNoticiasScreen._salvar falhou',
+      );
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

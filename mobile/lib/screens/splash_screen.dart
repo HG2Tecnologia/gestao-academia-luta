@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../core/auth_storage.dart';
@@ -115,9 +116,25 @@ class _SplashScreenState extends State<SplashScreen>
     await VersionCheckService.check(context);
     if (!mounted) return;
 
-    // Verifica estado de autenticação do Firebase
-    final firebaseUser = FirebaseAuth.instance.currentUser;
+    // Verifica estado de autenticação do Firebase. Usa authStateChanges()
+    // em vez de ler currentUser direto: depois que o processo é morto (não
+    // só backgrounded) e o app reabre, o SDK nativo do Firebase Auth no
+    // Android restaura a sessão salva em disco de forma assíncrona — ler
+    // currentUser cedo demais pode pegar null mesmo com sessão válida
+    // persistida, deslogando o usuário à toa. authStateChanges() sempre
+    // emite um primeiro valor já resolvido (com a sessão restaurada, se
+    // houver), então aguardar esse evento evita a corrida.
+    final firebaseUser = await FirebaseAuth.instance.authStateChanges().first;
+    if (!mounted) return;
     if (firebaseUser == null) {
+      // Instrumentado pra confirmar/descartar a hipótese da race condition:
+      // se isso ainda aparecer em produção depois do fix de authStateChanges,
+      // o problema não é timing — é a sessão sendo perdida de verdade.
+      FirebaseCrashlytics.instance.recordError(
+        'splash: authStateChanges().first resolveu null — usuário vai pra boas-vindas',
+        null,
+        fatal: false,
+      );
       if (mounted) context.go('/boas-vindas');
       return;
     }
@@ -199,6 +216,18 @@ class _SplashScreenState extends State<SplashScreen>
           try {
             await FirebaseAuth.instance.signOut();
           } catch (_) {}
+        } else {
+          // firebaseUser existe (sessão do Firebase válida), mas nem
+          // AuthStorage.getUser() nem o fallback via Firestore acharam um
+          // perfil local — usuário cai de volta no login parecendo
+          // deslogado, mesmo com a sessão do Firebase intacta. Instrumentado
+          // pra achar a causa real (ex.: sessão local nunca foi salva, ou o
+          // fallback do Firestore falhou silenciosamente nesse device).
+          FirebaseCrashlytics.instance.recordError(
+            'splash: firebaseUser válido (${firebaseUser.uid}) mas user local ficou null — caiu pra boas-vindas',
+            null,
+            fatal: false,
+          );
         }
         context.go('/boas-vindas');
     }

@@ -2,25 +2,24 @@
 
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { logger } = require("firebase-functions");
-const { GMAIL_APP_PASSWORD, enviarAvisoInterno, esc } = require("./mailer");
+const { GMAIL_APP_PASSWORD, enviarAvisoInterno, renderEmail } = require("./mailer");
 
 function montarEmail(academiaId, academia) {
   const nome = academia.nome || "—";
   const email = academia.email || "—";
   const telefone = academia.telefone || "não informado";
-  return {
-    subject: `Nova academia no Sensei: ${nome}`,
-    text:
-      `Uma nova academia se cadastrou no Sensei.\n\n` +
-      `Nome: ${nome}\nE-mail: ${email}\nTelefone: ${telefone}\n` +
-      `ID: ${academiaId}\n`,
-    html:
-      `<p>Uma nova academia se cadastrou no Sensei.</p>` +
-      `<ul><li><b>Nome:</b> ${esc(nome)}</li>` +
-      `<li><b>E-mail:</b> ${esc(email)}</li>` +
-      `<li><b>Telefone:</b> ${esc(telefone)}</li>` +
-      `<li><b>ID:</b> ${esc(academiaId)}</li></ul>`,
-  };
+  const { text, html } = renderEmail({
+    titulo: "Nova academia cadastrada",
+    subtitulo: nome,
+    corFaixa: "#2563eb",
+    linhas: [
+      ["Academia", nome],
+      ["E-mail", email],
+      ["Telefone", telefone],
+      ["ID", academiaId],
+    ],
+  });
+  return { subject: `Nova academia no Sensei: ${nome}`, text, html };
 }
 
 /**

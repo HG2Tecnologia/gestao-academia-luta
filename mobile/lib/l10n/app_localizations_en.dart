@@ -350,6 +350,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get menuSettings => 'Settings';
 
   @override
+  String get menuFaq => 'FAQ — How to use the app';
+
+  @override
   String get menuSignOut => 'Sign out';
 
   @override
@@ -796,7 +799,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String tempPwShareText(String nome, String comoEntrar, String senha) {
-    return 'Sensei Manager — $nome\'s access\nSign in with $comoEntrar and the temporary password: $senha\nThe app will ask you to set your permanent password.';
+    return 'Hi, $nome! To sign in to the Sensei Manager app for the first time:\n1. Open the app and tap \"I\'m a student or guardian\"\n2. Enter $comoEntrar and this temporary password: $senha\n3. The app will ask you to set your permanent password';
   }
 
   @override
