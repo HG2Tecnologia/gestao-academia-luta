@@ -267,7 +267,7 @@
   "tempPwCopy": "Copy",
   "tempPwShare": "Share",
   "tempPwCopied": "Password copied.",
-  "tempPwShareText": "Sensei Manager — {nome}'s access\nSign in with {comoEntrar} and the temporary password: {senha}\nThe app will ask you to set your permanent password.",
+  "tempPwShareText": "Hi, {nome}! To sign in to the Sensei Manager app for the first time:\n1. Open the app and tap \"I'm a student or guardian\"\n2. Enter {comoEntrar} and this temporary password: {senha}\n3. The app will ask you to set your permanent password",
   "@tempPwShareText": {
     "placeholders": {
       "nome": { "type": "String" },

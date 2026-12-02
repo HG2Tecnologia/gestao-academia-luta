@@ -1487,7 +1487,7 @@ abstract class AppLocalizations {
   /// No description provided for @tempPwShareText.
   ///
   /// In pt, this message translates to:
-  /// **'Sensei Manager — acesso de {nome}\nEntre no app com {comoEntrar} e a senha temporária: {senha}\nO app vai pedir para você criar a sua senha definitiva.'**
+  /// **'Olá, {nome}! Para fazer seu primeiro acesso no app Sensei Manager:\n1. Abra o app e toque em \"Sou aluno ou responsável\"\n2. Digite {comoEntrar} e esta senha temporária: {senha}\n3. O app vai pedir para você criar sua senha definitiva'**
   String tempPwShareText(String nome, String comoEntrar, String senha);
 
   /// No description provided for @tempPwBoxTitle.
