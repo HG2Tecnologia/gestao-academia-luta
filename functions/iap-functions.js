@@ -15,7 +15,7 @@ const {
 } = require("@apple/app-store-server-library");
 const { google } = require("googleapis");
 const { FieldValue } = require("firebase-admin/firestore");
-const { GMAIL_APP_PASSWORD, enviarAvisoInterno, esc } = require("./mailer");
+const { GMAIL_APP_PASSWORD, enviarAvisoInterno, renderEmail } = require("./mailer");
 
 const db = admin.firestore();
 
@@ -162,32 +162,91 @@ async function registrarEventoAssinatura({
   }
 }
 
+const NOME_PRODUTO = {
+  "br.com.senseimanager.pro.mensal": "Mensal",
+  "br.com.senseimanager.pro.trimestral": "Trimestral",
+  "br.com.senseimanager.pro.anual": "Anual",
+};
+const NOME_DISPOSITIVO = { ios: "iOS", android: "Android" };
+const AGORA_OPCOES = { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" };
+
+function nomeProduto(productId) {
+  return NOME_PRODUTO[productId] || productId || "—";
+}
+
+function formatarDataHora(date) {
+  return date.toLocaleString("pt-BR", AGORA_OPCOES);
+}
+
 // E-mail pra equipe HG2 quando um assinante precisa de atenção (cancelou,
 // falhou cobrança, foi reembolsado ou expirou) — nunca em renovação normal,
 // só o que vale a pena olhar. Mesmo padrão "melhor esforço" dos outros
 // e-mails internos: falha de envio só loga, nunca interrompe nada.
-async function avisarEventoAssinatura({ academiaId, evento, status }) {
+const TITULO_EVENTO_ATENCAO = {
+  falha_cobranca: "Falha na cobrança da assinatura",
+  cancelamento: "Assinatura cancelada (ativa até expirar)",
+  revogado: "Assinatura revogada",
+};
+
+async function avisarEventoAssinatura({ academiaId, evento, status, plataforma }) {
   try {
     const academiaSnap = await db.doc(`academias/${academiaId}`).get();
     const academia = academiaSnap.data() || {};
     const nome = academia.nome || "—";
     const telefone = academia.telefone || "não informado";
-    await enviarAvisoInterno({
-      subject: `Assinatura: ${nome} — ${status}`,
-      text:
-        `Evento de assinatura que pode precisar da sua atenção.\n\n` +
-        `Academia: ${nome}\nTelefone: ${telefone}\nID: ${academiaId}\n` +
-        `Evento: ${evento}\nStatus: ${status}\n`,
-      html:
-        `<p>Evento de assinatura que pode precisar da sua atenção.</p>` +
-        `<ul><li><b>Academia:</b> ${esc(nome)}</li>` +
-        `<li><b>Telefone:</b> ${esc(telefone)}</li>` +
-        `<li><b>ID:</b> ${esc(academiaId)}</li>` +
-        `<li><b>Evento:</b> ${esc(evento)}</li>` +
-        `<li><b>Status:</b> ${esc(status)}</li></ul>`,
+    const titulo = TITULO_EVENTO_ATENCAO[evento] || "Evento de assinatura";
+    const { text, html } = renderEmail({
+      titulo,
+      subtitulo: nome,
+      corFaixa: "#dc2626",
+      linhas: [
+        ["Academia", nome],
+        ["Telefone", telefone],
+        ...(plataforma ? [["Dispositivo", NOME_DISPOSITIVO[plataforma] || plataforma]] : []),
+        ["Quando", formatarDataHora(new Date())],
+        ["Status", status],
+        ["ID da academia", academiaId],
+      ],
     });
+    await enviarAvisoInterno({ subject: `${titulo}: ${nome}`, text, html });
   } catch (e) {
     logger.error("avisarEventoAssinatura: falha ao enviar e-mail", {
+      academiaId, evento, motivo: e.message,
+    });
+  }
+}
+
+// E-mail de compra/renovação/troca de plano — só é chamado depois que a
+// transação já foi confirmada de verdade com a Apple/Google (o mesmo
+// requisito de `processarAtivacaoAssinatura`, que é quem chama esta
+// função). Nunca lança: aviso é melhor-esforço, igual aos outros.
+const TITULO_EVENTO_COMPRA = {
+  ativacao: "Nova assinatura",
+  renovacao: "Renovação de assinatura",
+  troca_plano: "Troca de plano",
+};
+
+async function avisarCompraAssinatura({ academiaId, evento, nomeAcademia, productId, plataforma, expiresAtMs }) {
+  try {
+    const titulo = TITULO_EVENTO_COMPRA[evento] || "Assinatura";
+    const plano = nomeProduto(productId);
+    const dispositivo = NOME_DISPOSITIVO[plataforma] || plataforma || "—";
+    const { text, html } = renderEmail({
+      titulo,
+      subtitulo: nomeAcademia,
+      corFaixa: "#15803d",
+      linhas: [
+        ["Academia", nomeAcademia],
+        ["Plano", plano],
+        ["Dispositivo", dispositivo],
+        [evento === "renovacao" ? "Renovado em" : "Confirmado em", formatarDataHora(new Date())],
+        ["Válido até", expiresAtMs ? formatarDataHora(new Date(expiresAtMs)) : "—"],
+        ["ID da academia", academiaId],
+      ],
+    });
+    await enviarAvisoInterno({ subject: `${titulo}: ${nomeAcademia} (${plano})`, text, html });
+  } catch (e) {
+    logger.error("avisarCompraAssinatura: falha ao enviar e-mail", {
       academiaId, evento, motivo: e.message,
     });
   }
@@ -226,8 +285,17 @@ async function processarAtivacaoAssinatura({
     throw new HttpsError("not-found", "Academia não encontrada.");
   }
   const statusAnterior = academiaSnap.data()?.plano_status ?? null;
+  const produtoAnterior = academiaSnap.data()?.plano_produto_id ?? null;
+  const nomeAcademia = academiaSnap.data()?.nome || "—";
   const jaTemAssinaturaDesde =
     academiaSnap.data()?.plano_assinado_em != null;
+  // Mesma transação de "renovação" pode na verdade ser uma troca de plano
+  // (upgrade/downgrade) — só é renovação de verdade quando o produto não mudou.
+  const evento = !jaTemAssinaturaDesde
+    ? "ativacao"
+    : produtoAnterior && produtoAnterior !== productId
+      ? "troca_plano"
+      : "renovacao";
 
   const agora = new Date();
   await academiaRef.update({
@@ -248,12 +316,15 @@ async function processarAtivacaoAssinatura({
 
   await registrarEventoAssinatura({
     academiaId,
-    evento: jaTemAssinaturaDesde ? "renovacao" : "ativacao",
+    evento,
     produto: productId,
     plataforma,
     statusAnterior,
     statusNovo: "ativo",
     origem: origemEvento,
+  });
+  await avisarCompraAssinatura({
+    academiaId, evento, nomeAcademia, productId, plataforma, expiresAtMs,
   });
 
   logger.info(
@@ -270,6 +341,7 @@ async function atualizarStatusAssinatura({
   academiaId,
   status,
   renovacaoAutomatica,
+  plataforma,
   origemEvento = "webhook",
 }) {
   const academiaRef = db.doc(`academias/${academiaId}`);
@@ -291,14 +363,16 @@ async function atualizarStatusAssinatura({
     origem: origemEvento,
   });
   if (status === "periodo_carencia") {
-    await avisarEventoAssinatura({ academiaId, evento: "falha_cobranca", status });
+    await avisarEventoAssinatura({ academiaId, evento: "falha_cobranca", status, plataforma });
+  } else if (status === "cancelado_ate_expirar") {
+    await avisarEventoAssinatura({ academiaId, evento: "cancelamento", status, plataforma });
   }
 }
 
 // Revoga o Pro imediatamente — usado em reembolso/revogação (não espera a
 // data de expiração, porque o pagamento já não é mais válido) e em
 // expiração definitiva (fim do período de carência sem sucesso de cobrança).
-async function revogarAssinatura({ academiaId, status, origemEvento = "webhook" }) {
+async function revogarAssinatura({ academiaId, status, plataforma, origemEvento = "webhook" }) {
   const academiaRef = db.doc(`academias/${academiaId}`);
   const academiaSnap = await academiaRef.get();
   const statusAnterior = academiaSnap.data()?.plano_status ?? null;
@@ -316,7 +390,7 @@ async function revogarAssinatura({ academiaId, status, origemEvento = "webhook" 
     statusNovo: status,
     origem: origemEvento,
   });
-  await avisarEventoAssinatura({ academiaId, evento: "revogado", status });
+  await avisarEventoAssinatura({ academiaId, evento: "revogado", status, plataforma });
 }
 
 async function buscarAcademiaPorOriginalTransactionId(originalTransactionId) {
@@ -397,19 +471,20 @@ async function rotearNotificacaoAssinatura({
         academiaId,
         status: renovacaoAutomatica === false ? "cancelado_ate_expirar" : "ativo",
         renovacaoAutomatica,
+        plataforma,
         origemEvento,
       });
       break;
     case "DID_FAIL_TO_RENEW":
-      await atualizarStatusAssinatura({ academiaId, status: "periodo_carencia", origemEvento });
+      await atualizarStatusAssinatura({ academiaId, status: "periodo_carencia", plataforma, origemEvento });
       break;
     case "GRACE_PERIOD_EXPIRED":
     case "EXPIRED":
-      await revogarAssinatura({ academiaId, status: "expirado", origemEvento });
+      await revogarAssinatura({ academiaId, status: "expirado", plataforma, origemEvento });
       break;
     case "REFUND":
     case "REVOKE":
-      await revogarAssinatura({ academiaId, status: "reembolsado", origemEvento });
+      await revogarAssinatura({ academiaId, status: "reembolsado", plataforma, origemEvento });
       break;
     default:
       logger.info(
@@ -495,6 +570,7 @@ async function processarNotificacaoGooglePlay(purchaseToken, serviceAccountJson,
       notificationType,
       originalTransactionId: purchaseToken,
       renovacaoAutomatica: false,
+      plataforma: "android",
       origemEvento,
     });
     return;
@@ -517,7 +593,7 @@ async function processarNotificacaoGooglePlay(purchaseToken, serviceAccountJson,
 // ── Cloud Functions expostas ─────────────────────────────────────────────────
 
 exports.ativarAssinaturaIOS = onCall(
-  { secrets: [APPLE_APP_ID], region: "us-central1" },
+  { secrets: [APPLE_APP_ID, GMAIL_APP_PASSWORD], region: "us-central1" },
   async (request) => {
     if (!request.auth?.uid) {
       throw new HttpsError("unauthenticated", "Não autenticado.");
@@ -573,7 +649,7 @@ const ESTADOS_ANDROID_INVALIDOS = new Set([
 ]);
 
 exports.ativarAssinaturaAndroid = onCall(
-  { secrets: [GOOGLE_PLAY_SERVICE_ACCOUNT_JSON], region: "us-central1" },
+  { secrets: [GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, GMAIL_APP_PASSWORD], region: "us-central1" },
   async (request) => {
     if (!request.auth?.uid) {
       throw new HttpsError("unauthenticated", "Não autenticado.");
@@ -640,7 +716,7 @@ exports.ativarAssinaturaAndroid = onCall(
 // Sempre responde 200 (mesmo em erro interno, só loga) — mesmo padrão do
 // webhookAsaas, pra não fazer a Apple reenviar em loop.
 exports.webhookAppStoreNotifications = onRequest(
-  { secrets: [APPLE_APP_ID], region: "us-central1" },
+  { secrets: [APPLE_APP_ID, GMAIL_APP_PASSWORD], region: "us-central1" },
   async (req, res) => {
     try {
       const signedPayload = req.body?.signedPayload;
@@ -667,7 +743,7 @@ exports.webhookAppStoreNotifications = onRequest(
 exports.webhookGooglePlayNotifications = onMessagePublished(
   {
     topic: GOOGLE_PLAY_RTDN_TOPIC,
-    secrets: [GOOGLE_PLAY_SERVICE_ACCOUNT_JSON],
+    secrets: [GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, GMAIL_APP_PASSWORD],
     region: "us-central1",
   },
   async (event) => {
@@ -697,6 +773,7 @@ exports._internal = {
   revogarAssinatura,
   registrarEventoAssinatura,
   avisarEventoAssinatura,
+  avisarCompraAssinatura,
   buscarAcademiaPorOriginalTransactionId,
   rotearNotificacaoAssinatura,
   processarNotificacaoApple,
