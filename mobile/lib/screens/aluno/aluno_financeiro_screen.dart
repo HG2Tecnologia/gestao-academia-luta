@@ -139,7 +139,11 @@ class _AlunoFinanceiroScreenState extends State<AlunoFinanceiroScreen> {
           (p['id'] ?? '').toString(): p,
       };
 
-      _pixDisponivel = asaasData?['status'] == 'ATIVO' && acadData['pagamentos_app_ativo'] == true;
+      // RESTRICAO (Asaas recusou cobranças) também mostra o botão: só uma cobrança
+      // criada com sucesso limpa a restrição (ver backend), então esconder o Pix
+      // aqui impediria a própria recuperação depois que a Asaas normalizar.
+      final _asaasStatus = asaasData?['status'];
+      _pixDisponivel = (_asaasStatus == 'ATIVO' || _asaasStatus == 'RESTRICAO') && acadData['pagamentos_app_ativo'] == true;
       _alunoNome = user.nome;
       _alunoEmail = user.email;
       _alunoCpf = (alunoData?['cpf'] as String? ?? '').replaceAll(RegExp(r'\D'), '');
