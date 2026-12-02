@@ -18,7 +18,10 @@
  *   functions/scripts/apple-iap-private-key.p8          (App Store Server API)
  *   functions/scripts/google-play-service-account.json  (Android Publisher API)
  * Key ID / Issuer ID da Apple vêm de APPLE_IAP_KEY_ID / APPLE_IAP_ISSUER_ID
- * (variáveis de ambiente) — não são segredo, só identificadores.
+ * (variáveis de ambiente) — não são segredo, só identificadores. Precisa
+ * também de APPLE_APP_ID (o mesmo secret que as Cloud Functions usam — pegue
+ * com `firebase functions:secrets:access APPLE_APP_ID`), exigido pra
+ * verificar a assinatura JWS da transação em ambiente de Produção.
  *
  * Uso (rodar de dentro de functions/):
  *   node scripts/reconciliar-assinatura.js <academiaId>            # dry-run
@@ -127,7 +130,7 @@ async function main() {
       process.exit(1);
     }
     const transacoesDecodificadas = await Promise.all(
-      resultado.signedTransactions.map((jws) => verificarTransacaoApple(jws))
+      resultado.signedTransactions.map((jws) => verificarTransacaoApple(jws, process.env.APPLE_APP_ID))
     );
     // Entre as transações do pedido, usa a de maior expiresDate — é a mais
     // recente/atual da assinatura (um Order ID pode trazer renovações antigas
@@ -178,7 +181,7 @@ async function main() {
     console.log(`\nNa Apple agora: status=${nomeStatus}`);
 
     if (item.status === Status.ACTIVE) {
-      const { decoded: transacao } = await verificarTransacaoApple(item.signedTransactionInfo);
+      const { decoded: transacao } = await verificarTransacaoApple(item.signedTransactionInfo, process.env.APPLE_APP_ID);
       console.log(
         `  produto=${transacao.productId}  expira=${new Date(transacao.expiresDate).toISOString()}`
       );
