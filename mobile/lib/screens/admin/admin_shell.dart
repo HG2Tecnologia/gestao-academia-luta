@@ -83,7 +83,7 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
 
   Future<void> _abrirSeNaoForPro(String rota) async {
     Navigator.of(context).pop();
-    if (!PlanService.instance.isPro) {
+    if (!PlanService.instance.hasFullAccess) {
       await mostrarPaywall(context);
       return;
     }

@@ -20,7 +20,7 @@ Future<bool> podeCriarDentroDoPlano(
   required String academiaId,
   required TipoLimitePlano tipo,
 }) async {
-  if (PlanService.instance.isPro) return true;
+  if (PlanService.instance.hasFullAccess) return true;
 
   final academia = await firestoreService.getAcademia(academiaId);
   final (campo, limite) = switch (tipo) {

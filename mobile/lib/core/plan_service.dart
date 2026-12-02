@@ -66,6 +66,11 @@ class PlanService {
 
   bool get showAds => !isPro && !isInTrial;
 
+  /// Verdadeiro pra quem já pode usar o app sem nenhuma trava de feature —
+  /// Pro de verdade OU ainda dentro dos 30 dias de trial. Só pelo trial
+  /// passar a pessoa não teria como avaliar o app de verdade (issue #7).
+  bool get hasFullAccess => isPro || isInTrial;
+
   int get daysLeftInTrial {
     final criado = _criadoEm;
     if (criado == null) return 0;

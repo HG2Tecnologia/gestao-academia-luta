@@ -2976,7 +2976,7 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
   List<Map<String, dynamic>> _filtrados = [];
   bool _loading = true;
   bool _salvando = false;
-  String? _selecionadoId;
+  final Set<String> _selecionados = {};
 
   @override
   void initState() {
@@ -3031,20 +3031,22 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
   }
 
   Future<void> _matricular() async {
-    if (_selecionadoId == null) return;
+    if (_selecionados.isEmpty) return;
     setState(() => _salvando = true);
     try {
-      await firestoreService.addMatricula(widget.academiaId, {
-        'aluno_id': _selecionadoId,
-        'turma_id': widget.turmaId,
-        'data_matricula': DateTime.now().toUtc().toIso8601String(),
-        'ativo': true,
-      });
-      await firestoreService.vincularPlanoPadraoDaTurma(
-        widget.academiaId,
-        alunoId: _selecionadoId!,
-        turmaId: widget.turmaId,
-      );
+      for (final alunoId in _selecionados) {
+        await firestoreService.addMatricula(widget.academiaId, {
+          'aluno_id': alunoId,
+          'turma_id': widget.turmaId,
+          'data_matricula': DateTime.now().toUtc().toIso8601String(),
+          'ativo': true,
+        });
+        await firestoreService.vincularPlanoPadraoDaTurma(
+          widget.academiaId,
+          alunoId: alunoId,
+          turmaId: widget.turmaId,
+        );
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted)
@@ -3101,9 +3103,9 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
                 )
               else
                 TextButton(
-                  onPressed: _selecionadoId == null ? null : _matricular,
+                  onPressed: _selecionados.isEmpty ? null : _matricular,
                   style: TextButton.styleFrom(
-                    backgroundColor: _selecionadoId != null
+                    backgroundColor: _selecionados.isNotEmpty
                         ? context.c.primary.withValues(alpha: 0.12)
                         : Colors.transparent,
                     padding: const EdgeInsets.symmetric(
@@ -3115,9 +3117,11 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
                     ),
                   ),
                   child: Text(
-                    _l.commonConfirm,
+                    _selecionados.isEmpty
+                        ? _l.commonConfirm
+                        : '${_l.commonConfirm} (${_selecionados.length})',
                     style: TextStyle(
-                      color: _selecionadoId != null
+                      color: _selecionados.isNotEmpty
                           ? context.c.primary
                           : context.c.onSurfaceVariant,
                       fontWeight: FontWeight.w700,
@@ -3180,10 +3184,13 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
                   final a = _filtrados[i];
                   final id = a['id']?.toString() ?? '';
                   final nome = a['nome'] as String? ?? '';
-                  final sel = _selecionadoId == id;
+                  final sel = _selecionados.contains(id);
                   return GestureDetector(
-                    onTap: () =>
-                        setState(() => _selecionadoId = sel ? null : id),
+                    onTap: () => setState(
+                      () => sel
+                          ? _selecionados.remove(id)
+                          : _selecionados.add(id),
+                    ),
                     child: Container(
                       margin: const EdgeInsets.only(bottom: 6),
                       padding: const EdgeInsets.symmetric(
