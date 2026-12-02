@@ -80,6 +80,15 @@ const FAQ_ITENS = [
           "Procure a opção de grupo familiar e crie um novo grupo, ou vincule esse aluno a um grupo já existente.\n" +
           "Alunos do mesmo grupo podem ser usados em regras de desconto/cobrança combinada, dependendo da configuração do seu plano financeiro.",
       },
+      {
+        pergunta:
+          "Posso usar o mesmo telefone/e-mail em mais de um cadastro de aluno (ex: irmãos)?",
+        texto:
+          "Sim. Você pode cadastrar o mesmo telefone ou e-mail em mais de um aluno — é o caso comum de uma mãe com dois filhos menores de idade, por exemplo.\n" +
+          "Nesse caso, ao fazer login, a pessoa entra normalmente com aquele telefone/e-mail e uma senha só.\n" +
+          "Dentro do app, ela encontra um seletor de perfil que lista todos os cadastros vinculados àquele contato (ex: os dois filhos) e pode trocar entre eles sem precisar deslogar.\n" +
+          "Isso vale pra qualquer vínculo com mais de um perfil no mesmo contato — não só pais e filhos, mas também, por exemplo, um professor que também é aluno em outra modalidade.",
+      },
     ],
   },
   {
