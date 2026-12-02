@@ -23,6 +23,11 @@
  * Uso (rodar de dentro de functions/):
  *   node scripts/reconciliar-assinatura.js <academiaId>            # dry-run
  *   node scripts/reconciliar-assinatura.js <academiaId> --aplicar   # grava de verdade
+ *
+ * Academia sem plano_original_transaction_id gravado (ex.: ativação antiga que
+ * não guardou isso): passe o Order ID do recibo da Apple (e-mail "Seu recibo
+ * da Apple") pra descobrir o transaction id antes de reconciliar:
+ *   node scripts/reconciliar-assinatura.js <academiaId> --order-id=XXXXXXXXXX
  */
 
 const fs = require("node:fs");
@@ -38,7 +43,12 @@ const credential = fs.existsSync(serviceAccountPath)
 admin.initializeApp({ credential, projectId });
 const db = admin.firestore();
 
-const { AppStoreServerAPIClient, Environment, Status } = require("@apple/app-store-server-library");
+const {
+  AppStoreServerAPIClient,
+  Environment,
+  Status,
+  OrderLookupStatus,
+} = require("@apple/app-store-server-library");
 const iapFunctions = require("../iap-functions");
 const {
   BUNDLE_ID,
@@ -52,6 +62,8 @@ const {
 
 const academiaId = process.argv[2];
 const aplicar = process.argv.includes("--aplicar");
+const orderIdArg = process.argv.find((a) => a.startsWith("--order-id="));
+const orderId = orderIdArg ? orderIdArg.split("=")[1] : null;
 
 if (!academiaId) {
   console.error("Uso: node scripts/reconciliar-assinatura.js <academiaId> [--aplicar]");
@@ -101,8 +113,50 @@ async function main() {
     );
     process.exit(1);
   }
-  if (!d.plano_original_transaction_id) {
-    console.error("Academia sem plano_original_transaction_id — nada pra consultar na loja.");
+  let originalTransactionId = d.plano_original_transaction_id || null;
+
+  if (!originalTransactionId && d.plano_plataforma === "ios" && orderId) {
+    const ambienteBusca = d.plano_ambiente || "production";
+    const apiClient = criarClienteApple(
+      ambienteBusca === "sandbox" ? Environment.SANDBOX : Environment.PRODUCTION
+    );
+    console.log(`\nSem plano_original_transaction_id gravado — buscando pelo Order ID ${orderId}...`);
+    const resultado = await apiClient.lookUpOrderId(orderId);
+    if (resultado.status !== OrderLookupStatus.VALID || !(resultado.signedTransactions || []).length) {
+      console.error("Order ID inválido ou sem transações associadas na Apple.");
+      process.exit(1);
+    }
+    const transacoesDecodificadas = await Promise.all(
+      resultado.signedTransactions.map((jws) => verificarTransacaoApple(jws))
+    );
+    // Entre as transações do pedido, usa a de maior expiresDate — é a mais
+    // recente/atual da assinatura (um Order ID pode trazer renovações antigas
+    // do mesmo pedido original).
+    transacoesDecodificadas.sort(
+      (a, b) => b.decoded.expiresDate - a.decoded.expiresDate
+    );
+    const maisRecente = transacoesDecodificadas[0].decoded;
+    originalTransactionId = maisRecente.originalTransactionId;
+    console.log(
+      `Encontrado: originalTransactionId=${originalTransactionId}  produto=${maisRecente.productId}  ` +
+      `expira=${new Date(maisRecente.expiresDate).toISOString()}`
+    );
+    if (aplicar) {
+      await db.doc(`academias/${academiaId}`).update({
+        plano_original_transaction_id: originalTransactionId,
+      });
+      console.log("✓ plano_original_transaction_id gravado — rode o script de novo (sem --order-id) pra reconciliar o status completo.");
+    } else {
+      console.log("(dry-run — rode com --aplicar pra gravar o transaction id, depois rode de novo sem --order-id pra reconciliar.)");
+    }
+    return;
+  }
+
+  if (!originalTransactionId) {
+    console.error(
+      "Academia sem plano_original_transaction_id — nada pra consultar na loja.\n" +
+      "Se tiver o Order ID do recibo da Apple, rode de novo com --order-id=XXXXXXXXXX."
+    );
     process.exit(1);
   }
 
@@ -111,10 +165,10 @@ async function main() {
     const apiClient = criarClienteApple(
       ambiente === "sandbox" ? Environment.SANDBOX : Environment.PRODUCTION
     );
-    const resposta = await apiClient.getAllSubscriptionStatuses(d.plano_original_transaction_id);
+    const resposta = await apiClient.getAllSubscriptionStatuses(originalTransactionId);
     const item = (resposta.data || [])
       .flatMap((grupo) => grupo.lastTransactions || [])
-      .find((t) => t.originalTransactionId === d.plano_original_transaction_id);
+      .find((t) => t.originalTransactionId === originalTransactionId);
 
     if (!item) {
       console.log("\nA Apple não encontrou nenhuma transação pra esse originalTransactionId.");
@@ -136,7 +190,7 @@ async function main() {
           ambiente,
           expiresAtMs: transacao.expiresDate,
           transactionId: transacao.transactionId,
-          originalTransactionId: d.plano_original_transaction_id,
+          originalTransactionId: originalTransactionId,
           origemEvento: "manual",
         });
         console.log("✓ Aplicado: assinatura resincronizada como ativa.");
