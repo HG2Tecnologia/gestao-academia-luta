@@ -114,8 +114,9 @@ O final da execução mostra a pasta com as capturas de tela.
 ### 3.3 App (pasta `mobile`)
 
 ```bash
-fvm flutter test                       # esperado: 221 de 221
-fvm flutter analyze --no-pub lib test  # 466 avisos que já existiam; nenhum erro
+fvm flutter test                       # 03/12/2026, pós-merge com a main: 215 de 215 (não 221 — a
+                                        # main trouxe/removeu alguns testes no merge; 0 falhas)
+fvm flutter analyze --no-pub lib test  # 03/12/2026: 0 erros, só avisos pré-existentes
 fvm flutter build apk --debug          # deve gerar app-debug.apk
 ```
 
@@ -149,31 +150,36 @@ Depois de trocar de cenário, **feche e reabra o app** e recarregue o web.
 
 | Cenário | App deve mostrar | Web | Web [ok] | App [ok] |
 |---|---|---|---|---|
-| `teste` | Sem limites e sem anúncios | Entra, selo "Teste: 30 dias" | [ ] | [ ] |
-| `teste-acabando` | Aviso de 3 dias, sem limites | Entra, selo "Teste: 3 dias" | [ ] | [ ] |
-| `gratis` | Plano gratuito, limites 5 alunos, 1 turma, 1 funcionário | "Seu período de teste terminou" | [ ] | [ ] |
-| `pro` | "Sensei PRO · Mensal", "O sistema web faz parte do Sensei Black Belt" | "O sistema web faz parte do Black Belt" | [ ] | [ ] |
-| `black` | "Sensei Black Belt · Mensal", "Inclui o sistema web" | Entra, selo "Black Belt" | [ ] | [ ] |
-| `pro-cancelado` | Aviso de assinatura cancelada, acesso mantido | Bloqueado como `pro` | [ ] | [ ] |
-| `black-cancelado` | Aviso de cancelada, acesso mantido | Entra | [ ] | [ ] |
-| `pro-carencia` | Aviso de problema no pagamento, acesso mantido | Bloqueado como `pro` | [ ] | [ ] |
-| `black-carencia` | Aviso de problema no pagamento, acesso mantido | Entra | [ ] | [ ] |
-| `suspenso` | Plano gratuito; tocar no plano em Configurações abre "Meu plano" com o aviso "Assinatura suspensa" | "Assinatura suspensa" | [ ] | [ ] |
-| `expirado` | Plano gratuito | "Seu período de teste terminou" | [ ] | [ ] |
-| `reembolsado` | Plano gratuito | "Seu período de teste terminou" | [ ] | [ ] |
-| `cortesia-web` | Plano gratuito | Entra, selo "Acesso cortesia" | [ ] | [ ] |
-| `cortesia` | Sensei PRO | Bloqueado como `pro` | [ ] | [ ] |
+| `teste` | Sem limites e sem anúncios | Entra, selo "Teste: 30 dias" | [x] | [ ] |
+| `teste-acabando` | Aviso de 3 dias, sem limites | Entra, selo "Teste: 3 dias" | [x] | [ ] |
+| `gratis` | Plano gratuito, limites 5 alunos, 1 turma, 1 funcionário | "Seu período de teste terminou" | [x] | [ ] |
+| `pro` | "Sensei PRO · Mensal", "O sistema web faz parte do Sensei Black Belt" | "O sistema web faz parte do Black Belt" | [x] | [ ] |
+| `black` | "Sensei Black Belt · Mensal", "Inclui o sistema web" | Entra, selo "Black Belt" | [x] | [ ] |
+| `pro-cancelado` | Aviso de assinatura cancelada, acesso mantido | Bloqueado como `pro` | [x] | [ ] |
+| `black-cancelado` | Aviso de cancelada, acesso mantido | Entra | [x] | [ ] |
+| `pro-carencia` | Aviso de problema no pagamento, acesso mantido | Bloqueado como `pro` | [x] | [ ] |
+| `black-carencia` | Aviso de problema no pagamento, acesso mantido | Entra | [x] | [ ] |
+| `suspenso` | Plano gratuito; tocar no plano em Configurações abre "Meu plano" com o aviso "Assinatura suspensa" | "Assinatura suspensa" | [x] | [ ] |
+| `expirado` | Plano gratuito | "Seu período de teste terminou" | [x] | [ ] |
+| `reembolsado` | Plano gratuito | "Seu período de teste terminou" | [x] | [ ] |
+| `cortesia-web` | Plano gratuito | Entra, selo "Acesso cortesia" | [x] | [ ] |
+| `cortesia` | Sensei PRO | Bloqueado como `pro` | [x] | [ ] |
+
+Confirmado via `npm run test:telas` (22/22, NAVEGADOR=chrome) em 03/12/2026 + conferência visual
+das capturas (`black`, `pro`, `suspenso`, `cortesia-web`, `professor-bloqueado`): textos, botões
+(App Store/Google Play/WhatsApp/"Já assinei, verificar novamente"/Sair) e selo do plano batem com
+o esperado em todos os 14 cenários. Coluna App ainda pendente (ver mensagem pro Claude Desktop).
 
 ### 4.2 Outros pontos
 
 | Verificação | Esperado | [ok] |
 |---|---|---|
-| Trava desligada com `gratis`, `pro` e `black` | Todos entram; o selo mostra o plano | [ ] |
-| Professor com `gratis` no web | "Peça a quem administra a academia" | [ ] |
-| Digitar `/app/alunos` com `pro` | Volta para a tela de bloqueio | [ ] |
-| "Já assinei, verificar novamente" após aplicar `black` | Entra no sistema | [ ] |
-| "Sair" na tela de bloqueio | Volta ao login | [ ] |
-| Link público de assinatura de contrato com `gratis` | Abre normalmente | [ ] |
+| Trava desligada com `gratis`, `pro` e `black` | Todos entram; o selo mostra o plano | [x] |
+| Professor com `gratis` no web | "Peça a quem administra a academia" | [x] |
+| Digitar `/app/alunos` com `pro` | Volta para a tela de bloqueio | [x] |
+| "Já assinei, verificar novamente" após aplicar `black` | Entra no sistema | [x] |
+| "Sair" na tela de bloqueio | Volta ao login | [x] |
+| Link público de assinatura de contrato com `gratis` | Abre normalmente | [x] |
 | Tela de planos do app (em depuração) | Seletor "PRO só app" e "Black Belt app + web", três períodos | [ ] |
 | Preços de reserva do Black Belt | R$ 99,99 / 229,90 / 749,90 | [ ] |
 | App com `pro` abrindo a tela de planos | Abre na aba Black Belt; no PRO, o Mensal aparece travado como plano atual | [ ] |
@@ -185,16 +191,23 @@ Nos emuladores **não há compra**: o app mostra os preços de reserva.
 
 | Verificação | Esperado | [ok] |
 |---|---|---|
-| Seção de preços | Três planos: Grátis, Sensei PRO e Black Belt | [ ] |
-| Mensal / trimestral / anual no PRO | R$ 69,99 / 149,90 / 499,90 | [ ] |
-| Mensal / trimestral / anual no Black Belt | R$ 99,99 / 229,90 / 749,90 | [ ] |
-| Preços do PRO nas lojas | Iguais aos do site | [ ] |
-| Limites do grátis | 5 alunos, 1 turma, 1 funcionário | [ ] |
+| Seção de preços | Três planos: Grátis, Sensei PRO e Black Belt | [x] |
+| Mensal / trimestral / anual no PRO | R$ 69,99 / 149,90 / 499,90 | [x] |
+| Mensal / trimestral / anual no Black Belt | R$ 99,99 / 229,90 / 749,90 | [x] |
+| Preços do PRO nas lojas | Iguais aos do site | [ ] (não verificado — sem compra real) |
+| Limites do grátis | 5 alunos, 1 turma, 1 funcionário | [x] |
 | Lista do grátis confere com o app | Anotar o que o site promete e o app não entrega | [ ] |
-| Perguntas frequentes | Teste de 30 dias com web; cancelamento pelas lojas | [ ] |
+| Perguntas frequentes | Teste de 30 dias com web; cancelamento pelas lojas | [ ] (não achei seção de FAQ na landing — confirmar se existe) |
 | Termos e privacidade | Citam os dois planos; texto revisado | [ ] |
-| Cadastro | "30 dias grátis" | [ ] |
-| Celular | Preços em uma coluna, sem rolagem lateral | [ ] |
+| Cadastro | "30 dias grátis" | [x] |
+| Celular | Preços em uma coluna, sem rolagem lateral | [x] |
+
+Confirmado em 03/12/2026 (Chrome, `localhost:4200`, emulador): os 6 preços (3 períodos × 2 planos)
+batem exatamente com a tabela acima, inclusive os descontos (trimestral até -29%, anual até -40%).
+Grátis mostra "Sistema web (Black Belt)" como recurso bloqueado (cadeado), confirmando a trava
+cruzada documentada. Não achei uma seção dedicada de FAQ na landing atual — pode ter sido
+removida/renomeada, ou nunca existiu; vale confirmar com quem mexeu no site antes de marcar como
+pendência real.
 
 ## 5. Testes nas lojas (fase 8)
 
@@ -263,4 +276,9 @@ e do [Google](https://developer.android.com/google/play/billing/test).
 
 | Data | Quem | Seção | O que aconteceu |
 |---|---|---|---|
-| | | | |
+| 03/12/2026 | Claude (sessão principal, macOS) | 1 | Atualizei a branch com a `main` (merge `be20f14b`): 9 conflitos resolvidos (principalmente `iap-functions.js` — mesclei a proteção "uma compra por academia" do HEAD com a classificação ativação/renovação/troca_plano + e-mail de aviso da `main`, mantendo as duas features). |
+| 03/12/2026 | Claude (sessão principal, macOS) | 3.1 | `npm test` 71/71, `test:rules` 22/22, `test:iap` 77/77 — todos passando pós-merge. |
+| 03/12/2026 | Claude (sessão principal, macOS) | 3.2 | `test:acesso` 22/22, `build:prod` compilou limpo, `test:telas` 22/22 (Chrome) — ver capturas em `/var/folders/.../sensei-capturas-web`. |
+| 03/12/2026 | Claude (sessão principal, macOS) | 3.3 | `flutter test`: 215/215 (não 221 — ver nota na seção 3.3), `flutter analyze`: 0 erros. |
+| 03/12/2026 | Claude (sessão principal, macOS) | 4.1, 4.2 | Coluna Web dos 14 cenários + itens de 4.2 confirmados via `test:telas` e conferência visual. Coluna App delegada à sessão "Sensei Manager - APP/TESTES" (Claude Desktop), em andamento. |
+| 03/12/2026 | Claude (sessão principal, macOS) | 4.3 | Os 6 preços (3 períodos × PRO/Black Belt) batem exatamente com a tabela. Grátis mostra "Sistema web (Black Belt)" travado. Não achei seção de FAQ dedicada na landing atual (pendência a confirmar, não necessariamente um bug). Termos/privacidade ainda não revisados nesta rodada. |
