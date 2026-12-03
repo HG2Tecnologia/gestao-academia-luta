@@ -139,6 +139,10 @@ npm run start:emu
 fvm flutter run --dart-define=USE_FIREBASE_EMULATOR=true
 ```
 
+**Dica (03/12/2026):** use um simulador/emulador "limpo", sem login salvo de uma sessão anterior
+contra produção — senão o app reabre já logado numa conta antiga (não vinda do `seed:emu`) e
+nenhum cenário bate.
+
 | Login | Senha | Perfil |
 |---|---|---|
 | `admin.teste@academia.com` | `admin123` | Admin |
