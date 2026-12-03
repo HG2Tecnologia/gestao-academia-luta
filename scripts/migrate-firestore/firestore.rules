@@ -248,6 +248,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Log automático de auditoria (fase 1) — gerado pelas Cloud Functions
+    // `auditoria*` em `audit-log-functions.js` (triggers de Firestore em
+    // pagamentos/academias/usuarios/presencas), sempre via Admin SDK, que
+    // ignora estas regras. Sem leitura liberada nem pro Admin da própria
+    // academia nesta fase — só o desenvolvedor, pelo Console do Firebase
+    // (credenciais de owner do projeto, que também ignoram estas regras).
+    // Não confundir com `auditoria` acima, que É legível por Admin/Secretaria.
+    match /academias/{academiaId}/logs_auditoria/{doc} {
+      allow read, write: if false;
+    }
+
     // ============================================================
     // ⚠️ PROTEÇÃO DE _atribuicao — NÃO REMOVER NENHUM DOS DOIS BLOCOS
     // ABAIXO SEM OS DOIS JUNTOS, NUNCA UM SEM O OUTRO.
@@ -300,9 +311,14 @@ service cloud.firestore {
     // Resto: admin/secretaria gerencia tudo; membros leem
     // A exclusão de '_atribuicao' abaixo é a METADE 2/2 da proteção
     // descrita no bloco de aviso acima — não remover isoladamente.
+    // `logs_auditoria` entra na mesma exclusão de `_atribuicao` aqui — pelo
+    // MESMO motivo (ver o aviso acima): sem isto, o match genérico reabriria
+    // leitura (`pertenceAcademia`) e escrita (`isAdminOuSecretaria`) por
+    // cima do `allow read, write: if false` do bloco específico de
+    // `logs_auditoria`, já que regras sobrepostas combinam com OR.
     match /academias/{academiaId}/{colecao}/{doc} {
-      allow read: if colecao != '_atribuicao' && pertenceAcademia(academiaId);
-      allow write: if !(colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao']) &&
+      allow read: if colecao != '_atribuicao' && colecao != 'logs_auditoria' && pertenceAcademia(academiaId);
+      allow write: if !(colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao', 'logs_auditoria']) &&
         (isAdminOuSecretaria(academiaId) || isProfessor(academiaId));
     }
 

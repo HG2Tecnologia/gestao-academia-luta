@@ -192,3 +192,9 @@ exports.registrarFeedbackApp = appFeedbackFunctions.registrarFeedbackApp;
 
 const novoCadastroEmail = require("./novo-cadastro-email");
 exports.avisarNovaAcademia = novoCadastroEmail.avisarNovaAcademia;
+
+const auditLogFunctions = require("./audit-log-functions");
+exports.auditoriaPagamentos = auditLogFunctions.auditoriaPagamentos;
+exports.auditoriaAcademia = auditLogFunctions.auditoriaAcademia;
+exports.auditoriaUsuarios = auditLogFunctions.auditoriaUsuarios;
+exports.auditoriaPresencas = auditLogFunctions.auditoriaPresencas;

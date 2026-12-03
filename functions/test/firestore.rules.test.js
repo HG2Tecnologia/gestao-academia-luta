@@ -163,6 +163,31 @@ test("nem o Admin da academia lê ou escreve a subcoleção _atribuicao pelo cli
   );
 });
 
+test("nem o Admin da academia lê ou escreve o log automático de auditoria (logs_auditoria) pelo cliente", async () => {
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("usuariosFirebase/admin-logs-fixture").set({
+      schemaVersion: 2,
+      academiaId: "academy-fixture",
+      perfil: "Admin",
+      academy_ids: ["academy-fixture"],
+      roles_by_academy: { "academy-fixture": ["Admin"] },
+    });
+    await context.firestore().doc("academias/academy-fixture/logs_auditoria/log-1").set({
+      colecao: "pagamentos",
+      documento_id: "pagamento-1",
+      tipo_mudanca: "update",
+    });
+  });
+  const firestore = environment.authenticatedContext("admin-logs-fixture").firestore();
+
+  await assertFails(
+    firestore.doc("academias/academy-fixture/logs_auditoria/log-1").get(),
+  );
+  await assertFails(
+    firestore.doc("academias/academy-fixture/logs_auditoria/log-1").set({ tipo_mudanca: "forjado" }),
+  );
+});
+
 test("Admin não consegue se auto-conceder o plano Pro escrevendo plano_tipo direto na academia", async () => {
   await environment.withSecurityRulesDisabled(async (context) => {
     await context.firestore().doc("usuariosFirebase/admin-plano-fixture").set({
@@ -396,7 +421,10 @@ test("regressão: se a exclusão de _atribuicao sumir do match genérico, o aces
   // Normaliza CRLF (checkout no Windows), senão os trechos substituídos abaixo não casam.
   const rulesOriginais = fs.readFileSync(rulesPath, "utf8").replace(/\r\n/g, "\n");
   const rulesRegredidas = rulesOriginais
-    .replace("colecao != '_atribuicao' && pertenceAcademia(academiaId)", "pertenceAcademia(academiaId)")
+    .replace(
+      "colecao != '_atribuicao' && colecao != 'logs_auditoria' && pertenceAcademia(academiaId)",
+      "colecao != 'logs_auditoria' && pertenceAcademia(academiaId)",
+    )
     .replace("colecao in ['usuarios', 'funcionarios', '_atribuicao']", "colecao in ['usuarios', 'funcionarios']");
 
   // Confirma que a substituição realmente mudou o texto (senão o teste
@@ -433,6 +461,57 @@ test("regressão: se a exclusão de _atribuicao sumir do match genérico, o aces
     // Com a regressão, a leitura TEM que suceder — é isso que prova que a
     // exclusão no match genérico é indispensável, não redundante.
     await assertSucceeds(firestore.doc("academias/academy-fixture/_atribuicao/dados").get());
+  } finally {
+    await ambienteRegredido.cleanup();
+  }
+});
+
+test("regressão: se a exclusão de logs_auditoria sumir do match genérico, o acesso REABRE", async () => {
+  // Mesmo espírito dos dois testes de regressão de `_atribuicao` acima —
+  // prova que o bloco específico `allow read, write: if false` de
+  // `logs_auditoria`, sozinho, não basta sem a exclusão no match genérico.
+  const rulesPath = path.join(__dirname, "..", "..", "scripts", "migrate-firestore", "firestore.rules");
+  const rulesOriginais = fs.readFileSync(rulesPath, "utf8").replace(/\r\n/g, "\n");
+  const rulesRegredidas = rulesOriginais
+    .replace(
+      "colecao != '_atribuicao' && colecao != 'logs_auditoria' && pertenceAcademia(academiaId)",
+      "colecao != '_atribuicao' && pertenceAcademia(academiaId)",
+    )
+    .replace(
+      "colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao', 'logs_auditoria']",
+      "colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao']",
+    );
+
+  if (rulesRegredidas === rulesOriginais) {
+    throw new Error("A regressão simulada não alterou o arquivo de regras — teste inválido.");
+  }
+
+  const projectIdRegressao = "sensei-manager-test-regressao-logs";
+  const ambienteRegredido = await initializeTestEnvironment({
+    projectId: projectIdRegressao,
+    firestore: {
+      host: "127.0.0.1",
+      port: 8080,
+      rules: rulesRegredidas,
+    },
+  });
+
+  try {
+    await ambienteRegredido.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc("usuariosFirebase/admin-regressao-logs").set({
+        schemaVersion: 2,
+        academiaId: "academy-fixture",
+        perfil: "Admin",
+        academy_ids: ["academy-fixture"],
+        roles_by_academy: { "academy-fixture": ["Admin"] },
+      });
+      await context.firestore().doc("academias/academy-fixture/logs_auditoria/log-1").set({
+        colecao: "pagamentos",
+      });
+    });
+    const firestore = ambienteRegredido.authenticatedContext("admin-regressao-logs").firestore();
+
+    await assertSucceeds(firestore.doc("academias/academy-fixture/logs_auditoria/log-1").get());
   } finally {
     await ambienteRegredido.cleanup();
   }
