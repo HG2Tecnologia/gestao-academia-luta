@@ -62,22 +62,22 @@ Cuidados:
 
 Rodar um por vez, com os emuladores **fechados** (cada comando abre os seus).
 
-| Comando | Cobre | Esperado |
-|---|---|---|
-| `npm test` | Unitários, inclusive cenários e funções de teste fechadas | 71 de 71 |
-| `npm run test:rules` | Regras do Firestore | 22 de 22 |
-| `npm run test:iap` | Ativação, notificações, Black Belt, suspensão | 77 de 77 |
-| `npm run test:iap-reconciliation` | Reconciliação diária | 5 de 5 |
-| `npm run test:exclusao` | Exclusão de conta | 4 de 4 |
-| `npm run test:identity` | Identidade | 1 de 1 |
-| `npm run test:admin` | Administração | **16 de 17** (ver abaixo) |
-| `npm run test:aluno` | Aluno | 3 de 3 |
-| `npm run test:turma` | Turma | 3 de 3 |
-| `npm run test:finance` | Financeiro | 8 de 8 |
-| `npm run test:graduacao` | Graduação | 4 de 4 |
-| `npm run test:modalidades` | Modalidades | 11 de 11 |
-| `npm run test:attribution` | Atribuição | 8 de 8 |
-| `npm run test:analytics` | Analytics | 8 de 8 |
+| Comando | Cobre | Esperado | Resultado 03/12/2026 |
+|---|---|---|---|
+| `npm test` | Unitários, inclusive cenários e funções de teste fechadas | 71 de 71 | ✅ 71/71 |
+| `npm run test:rules` | Regras do Firestore | 22 de 22 | ✅ 22/22 |
+| `npm run test:iap` | Ativação, notificações, Black Belt, suspensão | 77 de 77 | ✅ 77/77 |
+| `npm run test:iap-reconciliation` | Reconciliação diária | 5 de 5 | ✅ 5/5 |
+| `npm run test:exclusao` | Exclusão de conta | 4 de 4 | ✅ 4/4 |
+| `npm run test:identity` | Identidade | 1 de 1 | ✅ 1/1 |
+| `npm run test:admin` | Administração | **16 de 17** (ver abaixo) | ✅ 16/17 (mesma falha conhecida) |
+| `npm run test:aluno` | Aluno | 3 de 3 | ✅ 3/3 |
+| `npm run test:turma` | Turma | 3 de 3 | ✅ 3/3 |
+| `npm run test:finance` | Financeiro | 8 de 8 | ✅ 8/8 |
+| `npm run test:graduacao` | Graduação | 4 de 4 | ✅ 4/4 |
+| `npm run test:modalidades` | Modalidades | 11 de 11 | ✅ 11/11 |
+| `npm run test:attribution` | Atribuição | 8 de 8 | ✅ 8/8 |
+| `npm run test:analytics` | Analytics | 8 de 8 | ✅ 8/8 |
 
 Falha conhecida em `test:admin`: *"telefone compartilhado por vários alunos vira UMA
 notificação combinada"* (espera 1, recebe 3). O teste e a função são iguais aos da `main`.
@@ -277,8 +277,9 @@ e do [Google](https://developer.android.com/google/play/billing/test).
 | Data | Quem | Seção | O que aconteceu |
 |---|---|---|---|
 | 03/12/2026 | Claude (sessão principal, macOS) | 1 | Atualizei a branch com a `main` (merge `be20f14b`): 9 conflitos resolvidos (principalmente `iap-functions.js` — mesclei a proteção "uma compra por academia" do HEAD com a classificação ativação/renovação/troca_plano + e-mail de aviso da `main`, mantendo as duas features). |
-| 03/12/2026 | Claude (sessão principal, macOS) | 3.1 | `npm test` 71/71, `test:rules` 22/22, `test:iap` 77/77 — todos passando pós-merge. |
+| 03/12/2026 | Claude (sessão principal, macOS) | 3.1 | Todas as 14 suítes de `functions` rodadas pós-merge (ver tabela acima) — todas no número esperado, incluindo a falha conhecida e documentada em `test:admin` (notificação combinada de telefone compartilhado). Nenhuma regressão da `main`. |
 | 03/12/2026 | Claude (sessão principal, macOS) | 3.2 | `test:acesso` 22/22, `build:prod` compilou limpo, `test:telas` 22/22 (Chrome) — ver capturas em `/var/folders/.../sensei-capturas-web`. |
 | 03/12/2026 | Claude (sessão principal, macOS) | 3.3 | `flutter test`: 215/215 (não 221 — ver nota na seção 3.3), `flutter analyze`: 0 erros. |
 | 03/12/2026 | Claude (sessão principal, macOS) | 4.1, 4.2 | Coluna Web dos 14 cenários + itens de 4.2 confirmados via `test:telas` e conferência visual. Coluna App delegada à sessão "Sensei Manager - APP/TESTES" (Claude Desktop), em andamento. |
+| 03/12/2026 | Claude Desktop (sessão "APP/TESTES", mesma máquina) | 3.3 / macOS | 1º build pro simulador iOS (QA iPhone 16 Pro, Flutter 3.44.1) falhou no Swift Package Manager (conflito `tocropviewcontroller` entre `image_cropper` e `dkimagepickercontroller`); rebuild com `FLUTTER_SWIFT_PACKAGE_MANAGER=false` corrigiu, a confirmar. Observado também: `fvm flutter pub get` no 3.44.1 mexe sozinho no `pubspec.lock` (characters, matcher, meta etc.) — não commitar essas mudanças de lockfile sem revisar. |
 | 03/12/2026 | Claude (sessão principal, macOS) | 4.3 | Os 6 preços (3 períodos × PRO/Black Belt) batem exatamente com a tabela. Grátis mostra "Sistema web (Black Belt)" travado. Não achei seção de FAQ dedicada na landing atual (pendência a confirmar, não necessariamente um bug). Termos/privacidade ainda não revisados nesta rodada. |
