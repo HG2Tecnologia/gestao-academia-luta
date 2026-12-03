@@ -1,12 +1,15 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { FinanceiroService } from '../../../../core/services/financeiro.service';
 import { AlunoService } from '../../../../core/services/aluno.service';
+import { FirebaseAuthService } from '../../../../core/services/firebase-auth.service';
 import {
   PagamentoDto,
   ResumoFinanceiroDto,
   AlunoInadimplenteDto,
+  AlunoSemPlanoDto,
   CreatePagamentoRequest,
   TipoPagamento,
   StatusPagamento,
@@ -21,13 +24,16 @@ const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Ag
 @Component({
   selector: 'app-financeiro-overview',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './financeiro-overview.component.html',
   styleUrls: ['./financeiro-overview.component.css'],
 })
 export class FinanceiroOverviewComponent implements OnInit {
   private readonly financeiroService = inject(FinanceiroService);
   private readonly alunoService = inject(AlunoService);
+  private readonly authService = inject(FirebaseAuthService);
+
+  readonly isAdmin = signal(false);
 
   // ── Navegação de mês ──────────────────────────────────────────
   private readonly hoje = new Date();
@@ -89,8 +95,34 @@ export class FinanceiroOverviewComponent implements OnInit {
     return filtro ? this.alunos().filter(a => a.nome.toLowerCase().includes(filtro)) : this.alunos();
   });
 
+  // ── Alunos sem plano ───────────────────────────────────────────
+  readonly alunosSemPlano = signal<AlunoSemPlanoDto[]>([]);
+  readonly modalAlunosSemPlano = signal(false);
+
+  // ── Modo de seleção / marcar pago em lote ───────────────────────
+  readonly modoSelecao = signal(false);
+  readonly selecionados = signal<Set<string>>(new Set());
+  readonly marcandoLote = signal(false);
+
+  // ── Modal estornar / desconsiderar ───────────────────────────────
+  readonly modalEstornar = signal(false);
+  readonly modalDesconsiderar = signal(false);
+  readonly pagamentoAcao = signal<PagamentoDto | null>(null);
+  readonly processandoAcao = signal(false);
+
+  // ── Ferramentas administrativas (duplicatas / órfãs / retroativa) ──
+  readonly modalDuplicatas = signal(false);
+  readonly modalOrfas = signal(false);
+  readonly modalRetroativa = signal(false);
+  readonly executandoFerramenta = signal(false);
+  readonly resultadoFerramenta = signal('');
+  readonly erroFerramenta = signal('');
+  private readonly agora = new Date();
+  readonly retroativaAno = signal(this.agora.getFullYear());
+  readonly retroativaMes = signal(this.agora.getMonth() + 1);
 
   ngOnInit(): void {
+    this.isAdmin.set(this.authService.getUser()?.perfil === 'Admin');
     this.atualizar();
   }
 
@@ -100,6 +132,7 @@ export class FinanceiroOverviewComponent implements OnInit {
     this.alunoService.getAll({ pageSize: 500 }).subscribe({
       next: res => this.alunos.set(res.dados?.itens ?? []),
     });
+    this.financeiroService.getAlunosSemPlano().then((lista) => this.alunosSemPlano.set(lista)).catch(() => {});
   }
 
   // ── Navegação de mês ──────────────────────────────────────────
@@ -232,14 +265,12 @@ export class FinanceiroOverviewComponent implements OnInit {
     this.fecharDropdownAcao();
   }
 
+  /** Cobrança auto-gerada (`origem === 'auto'`) tem ID determinístico — excluir o doc de verdade só libera o ID, que a próxima geração automática recria. Por isso, pra essa, "excluir" desconsidera (status 4) em vez de apagar; só cobrança avulsa é excluída de fato. */
   executarExcluir(): void {
     const p = this.pagamentoParaExcluir();
     if (!p) return;
     this.excluindo.set(true);
-    this.financeiroService.deletar(p.id).subscribe({
-      next: () => { this.modalExcluir.set(false); this.excluindo.set(false); this.pagamentoParaExcluir.set(null); this.carregarTudo(); },
-      error: () => this.excluindo.set(false),
-    });
+    this.excluirOuDesconsiderar(p);
   }
 
   marcarComoPago(p: PagamentoDto): void {
@@ -260,7 +291,7 @@ export class FinanceiroOverviewComponent implements OnInit {
     const p = this.pagamentoEditando();
     if (!p || this.novoValor() <= 0) return;
     this.salvandoValor.set(true);
-    this.financeiroService.atualizar(p.id, { status: p.status === 'Pago' ? 1 : p.status === 'Pendente' ? 2 : p.status === 'Atrasado' ? 3 : p.status === 'Cancelado' ? 4 : 5, valor: this.novoValor() }).subscribe({
+    this.financeiroService.atualizar(p.id, { status: p.status === 'Pago' ? 1 : p.status === 'Pendente' ? 2 : p.status === 'Atrasado' ? 3 : p.status === 'Desconsiderado' ? 4 : 5, valor: this.novoValor() }).subscribe({
       next: () => { this.modalEditarValor.set(false); this.salvandoValor.set(false); this.carregarTudo(); },
       error: () => this.salvandoValor.set(false),
     });
@@ -280,12 +311,194 @@ export class FinanceiroOverviewComponent implements OnInit {
   badgeStatus(status: string): string {
     const map: Record<string, string> = {
       Pago: 'badge-pago', Pendente: 'badge-pendente',
-      Atrasado: 'badge-atrasado', Cancelado: 'badge-cancelado', Previsto: 'badge-previsto',
+      Atrasado: 'badge-atrasado', Desconsiderado: 'badge-desconsiderado', Previsto: 'badge-previsto',
     };
     return map[status] ?? '';
   }
 
   get inadimplentes(): AlunoInadimplenteDto[] {
     return this.resumo()?.inadimplentes ?? [];
+  }
+
+  // ── Alunos sem plano ───────────────────────────────────────────
+  abrirAlunosSemPlano(): void {
+    this.fecharDropdownAcao();
+    this.modalAlunosSemPlano.set(true);
+  }
+
+  // ── Estornar / Desconsiderar / Restaurar ────────────────────────
+  abrirEstornar(p: PagamentoDto): void {
+    this.pagamentoAcao.set(p);
+    this.modalEstornar.set(true);
+    this.fecharDropdownAcao();
+  }
+
+  confirmarEstornar(): void {
+    const p = this.pagamentoAcao();
+    if (!p) return;
+    this.processandoAcao.set(true);
+    this.financeiroService.estornar(p.id).subscribe({
+      next: () => { this.modalEstornar.set(false); this.processandoAcao.set(false); this.carregarTudo(); },
+      error: () => this.processandoAcao.set(false),
+    });
+  }
+
+  abrirDesconsiderar(p: PagamentoDto): void {
+    this.pagamentoAcao.set(p);
+    this.modalDesconsiderar.set(true);
+    this.fecharDropdownAcao();
+  }
+
+  confirmarDesconsiderar(): void {
+    const p = this.pagamentoAcao();
+    if (!p) return;
+    this.processandoAcao.set(true);
+    this.financeiroService.desconsiderar(p.id).subscribe({
+      next: () => { this.modalDesconsiderar.set(false); this.processandoAcao.set(false); this.carregarTudo(); },
+      error: () => this.processandoAcao.set(false),
+    });
+  }
+
+  restaurar(p: PagamentoDto): void {
+    this.fecharDropdownAcao();
+    this.financeiroService.restaurar(p.id).subscribe({ next: () => this.carregarTudo() });
+  }
+
+  excluirOuDesconsiderar(p: PagamentoDto): void {
+    this.financeiroService.excluirOuDesconsiderar(p).subscribe({
+      next: () => { this.modalExcluir.set(false); this.excluindo.set(false); this.pagamentoParaExcluir.set(null); this.carregarTudo(); },
+      error: () => this.excluindo.set(false),
+    });
+  }
+
+  // ── Seleção / marcar pago em lote ───────────────────────────────
+  toggleModoSelecao(): void {
+    this.modoSelecao.update((v) => !v);
+    this.selecionados.set(new Set());
+  }
+
+  toggleSelecionado(id: string): void {
+    this.selecionados.update((s) => {
+      const novo = new Set(s);
+      if (novo.has(id)) novo.delete(id); else novo.add(id);
+      return novo;
+    });
+  }
+
+  marcarPagoEmLote(): void {
+    const ids = [...this.selecionados()];
+    if (!ids.length) return;
+    this.marcandoLote.set(true);
+    this.financeiroService.marcarPagoEmLote(ids).subscribe({
+      next: () => {
+        this.marcandoLote.set(false);
+        this.modoSelecao.set(false);
+        this.selecionados.set(new Set());
+        this.carregarTudo();
+      },
+      error: () => this.marcandoLote.set(false),
+    });
+  }
+
+  // ── Exportar financeiro (CSV, compatível com Excel) ─────────────
+  exportarCsv(): void {
+    const linhas = this.pagamentosFiltrados;
+    const cabecalho = ['Aluno', 'Tipo', 'Valor', 'Vencimento', 'Status', 'Data de pagamento'];
+    const escapar = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const corpo = linhas.map((p) => [
+      p.nomeAluno,
+      p.tipo,
+      this.formatarMoeda(p.valor),
+      this.formatarData(p.dataVencimento),
+      p.status,
+      this.formatarData(p.dataPagamento),
+    ].map((v) => escapar(String(v))).join(';'));
+    const csv = '﻿' + [cabecalho.map(escapar).join(';'), ...corpo].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `financeiro-${this.anoAtual()}-${String(this.mesAtual()).padStart(2, '0')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // ── Ferramentas administrativas ──────────────────────────────────
+  abrirModalDuplicatas(): void {
+    this.resultadoFerramenta.set('');
+    this.erroFerramenta.set('');
+    this.modalDuplicatas.set(true);
+  }
+
+  confirmarCorrigirDuplicatas(): void {
+    this.executandoFerramenta.set(true);
+    this.erroFerramenta.set('');
+    this.financeiroService.corrigirDuplicatas().subscribe({
+      next: (res) => {
+        const r = res.dados!;
+        this.resultadoFerramenta.set(
+          `${r.gruposComDuplicata} grupo(s) com duplicata · ${r.resolvidasAutomaticamente} corrigida(s) automaticamente · ${r.ignoradasRevisaoManual} para revisão manual.`,
+        );
+        this.executandoFerramenta.set(false);
+        this.carregarTudo();
+      },
+      error: () => { this.erroFerramenta.set('Não foi possível corrigir as mensalidades duplicadas. Tente novamente.'); this.executandoFerramenta.set(false); },
+    });
+  }
+
+  abrirModalOrfas(): void {
+    this.resultadoFerramenta.set('');
+    this.erroFerramenta.set('');
+    this.modalOrfas.set(true);
+  }
+
+  confirmarLimparOrfas(): void {
+    this.executandoFerramenta.set(true);
+    this.erroFerramenta.set('');
+    this.financeiroService.limparOrfas().subscribe({
+      next: (res) => {
+        const r = res.dados!;
+        this.resultadoFerramenta.set(`${r.cobrancasAnalisadas} cobrança(s) pendente(s) analisada(s) · ${r.cobrancasCanceladas} cancelada(s) por estarem órfãs.`);
+        this.executandoFerramenta.set(false);
+        this.carregarTudo();
+      },
+      error: () => { this.erroFerramenta.set('Não foi possível limpar as cobranças órfãs. Tente novamente.'); this.executandoFerramenta.set(false); },
+    });
+  }
+
+  abrirModalRetroativa(): void {
+    this.retroativaAno.set(this.anoAtual());
+    this.retroativaMes.set(this.mesAtual());
+    this.resultadoFerramenta.set('');
+    this.erroFerramenta.set('');
+    this.modalRetroativa.set(true);
+  }
+
+  retroativaMesAnterior(): void {
+    if (this.retroativaMes() === 1) { this.retroativaMes.set(12); this.retroativaAno.update((a) => a - 1); }
+    else this.retroativaMes.update((m) => m - 1);
+  }
+
+  retroativaProximoMes(): void {
+    if (this.retroativaMes() === 12) { this.retroativaMes.set(1); this.retroativaAno.update((a) => a + 1); }
+    else this.retroativaMes.update((m) => m + 1);
+  }
+
+  get retroativaLabel(): string {
+    return `${MESES[this.retroativaMes() - 1]} ${this.retroativaAno()}`;
+  }
+
+  confirmarLimpezaRetroativa(): void {
+    const periodo = `${this.retroativaAno()}-${String(this.retroativaMes()).padStart(2, '0')}`;
+    this.executandoFerramenta.set(true);
+    this.erroFerramenta.set('');
+    this.financeiroService.limpezaRetroativa(periodo).subscribe({
+      next: (res) => {
+        this.resultadoFerramenta.set(`${res.dados!.desconsideradas} cobrança(s) retroativa(s) desconsiderada(s).`);
+        this.executandoFerramenta.set(false);
+        this.carregarTudo();
+      },
+      error: () => { this.erroFerramenta.set('Não foi possível limpar as cobranças retroativas. Tente novamente.'); this.executandoFerramenta.set(false); },
+    });
   }
 }

@@ -12,6 +12,7 @@ export interface PagamentoDto {
   formaPagamento?: string;
   observacoes?: string;
   criadoEm: string;
+  origem?: string;
 }
 
 export interface CreatePagamentoRequest {
@@ -67,9 +68,30 @@ export const StatusPagamento: Record<number, string> = {
   1: 'Pago',
   2: 'Pendente',
   3: 'Atrasado',
-  4: 'Cancelado',
+  4: 'Desconsiderado',
   5: 'Previsto',
 };
+
+export interface AlunoSemPlanoDto {
+  id: string;
+  nome: string;
+}
+
+export interface MergeDuplicatesResultDto {
+  gruposComDuplicata: number;
+  resolvidasAutomaticamente: number;
+  ignoradasRevisaoManual: number;
+}
+
+export interface LimparOrfasResultDto {
+  cobrancasAnalisadas: number;
+  cobrancasCanceladas: number;
+}
+
+export interface LimpezaRetroativaResultDto {
+  desconsideradas: number;
+  ignoradas: number;
+}
 
 export interface ReceitaMensalDto {
   ano: number;

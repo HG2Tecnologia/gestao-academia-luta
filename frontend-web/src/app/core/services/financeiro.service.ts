@@ -24,6 +24,10 @@ import {
   ReceitaMensalDto,
   FrequenciaMensalDto,
   AlunoInadimplenteDto,
+  AlunoSemPlanoDto,
+  MergeDuplicatesResultDto,
+  LimparOrfasResultDto,
+  LimpezaRetroativaResultDto,
   CreatePagamentoRequest,
   UpdatePagamentoRequest,
   TipoPagamento,
@@ -112,6 +116,7 @@ export class FinanceiroService {
         formaPagamento: p['forma_pagamento'] ?? undefined,
         observacoes: p['observacoes'] ?? undefined,
         criadoEm: p['criado_em']?.toDate?.()?.toISOString?.() ?? '',
+        origem: p['origem'] ?? undefined,
       });
     });
     lista.sort((a, b) => (b.dataVencimento ?? '').localeCompare(a.dataVencimento ?? ''));
@@ -269,6 +274,109 @@ export class FinanceiroService {
   deletar(id: string): Observable<BaseResponse<boolean>> {
     const academiaId = this.academiaId;
     return from(deleteDoc(doc(db, 'academias', academiaId, 'pagamentos', id))).pipe(map(() => ok(true)));
+  }
+
+  /** Marca [id] como pago hoje, preservando histórico (Estornar desfaz). */
+  marcarPago(id: string, desconto?: number, valorPago?: number): Observable<BaseResponse<void>> {
+    const academiaId = this.academiaId;
+    const hoje = new Date();
+    const dataStr = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+    const payload: Record<string, any> = { status: 1, data_pagamento: dataStr };
+    if (desconto && desconto > 0) {
+      payload['desconto'] = desconto;
+      payload['valor_pago'] = valorPago;
+    }
+    return from(updateDoc(doc(db, 'academias', academiaId, 'pagamentos', id), payload)).pipe(map(() => ok(undefined)));
+  }
+
+  /** Marca vários pagamentos como pagos hoje de uma vez (mesma escrita de `marcarPago`, um doc por vez). Retorna quantos deram certo. */
+  marcarPagoEmLote(ids: string[]): Observable<BaseResponse<number>> {
+    const academiaId = this.academiaId;
+    const hoje = new Date();
+    const dataStr = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+    const payload = { status: 1, data_pagamento: dataStr };
+    return from(
+      Promise.all(
+        ids.map((id) =>
+          updateDoc(doc(db, 'academias', academiaId, 'pagamentos', id), payload)
+            .then(() => true)
+            .catch(() => false),
+        ),
+      ),
+    ).pipe(map((resultados) => ok(resultados.filter(Boolean).length)));
+  }
+
+  /** Desfaz um pagamento (volta pra Pendente), mantendo o histórico do documento — diferente de `deletar`, que remove o registro. */
+  estornar(id: string): Observable<BaseResponse<void>> {
+    const academiaId = this.academiaId;
+    const payload = { status: 0, data_pagamento: null, desconto: null, valor_pago: null };
+    return from(updateDoc(doc(db, 'academias', academiaId, 'pagamentos', id), payload)).pipe(map(() => ok(undefined)));
+  }
+
+  /** Marca como Desconsiderado (não entra nos totais, não é excluído) — `Restaurar` desfaz. */
+  desconsiderar(id: string): Observable<BaseResponse<void>> {
+    const academiaId = this.academiaId;
+    return from(updateDoc(doc(db, 'academias', academiaId, 'pagamentos', id), { status: 4 })).pipe(map(() => ok(undefined)));
+  }
+
+  /** Desfaz `desconsiderar`, voltando o pagamento pra Pendente. */
+  restaurar(id: string): Observable<BaseResponse<void>> {
+    const academiaId = this.academiaId;
+    return from(updateDoc(doc(db, 'academias', academiaId, 'pagamentos', id), { status: 0 })).pipe(map(() => ok(undefined)));
+  }
+
+  /**
+   * Espelho de `_excluirCobranca` em `financeiro_screen.dart`: cobrança
+   * auto-gerada (`origem === 'auto'`) tem ID determinístico — excluir o doc
+   * de verdade só libera o ID, que a próxima geração automática recria.
+   * Por isso essa, em vez de excluir, desconsidera (igual a `desconsiderar`).
+   * Só cobrança avulsa (ID aleatório, nunca regerada) é excluída de fato.
+   */
+  excluirOuDesconsiderar(p: PagamentoDto): Observable<BaseResponse<void>> {
+    if (p.origem === 'auto') return this.desconsiderar(p.id);
+    const academiaId = this.academiaId;
+    return from(deleteDoc(doc(db, 'academias', academiaId, 'pagamentos', p.id))).pipe(map(() => ok(undefined)));
+  }
+
+  /** Alunos ativos (perfil 3) sem plano vinculado — nunca recebem cobrança automática. Espelho de `_abrirAlunosSemPlano` em `financeiro_screen.dart`. */
+  async getAlunosSemPlano(): Promise<AlunoSemPlanoDto[]> {
+    const academiaId = this.academiaId;
+    const [academiaSnap, alunosSnap, planosModalidadeSnap] = await Promise.all([
+      getDoc(doc(db, 'academias', academiaId)),
+      getDocs(query(collection(db, 'academias', academiaId, 'usuarios'), where('perfil', '==', 3), where('ativo', '==', true))),
+      getDocs(query(collection(db, 'academias', academiaId, 'planos_modalidade'), where('ativo', '==', true))),
+    ]);
+    const cobrancaPorModalidade = academiaSnap.data()?.['cobranca_por_modalidade_ativa'] === true;
+    if (cobrancaPorModalidade) {
+      const alunosComMatricula = new Set(planosModalidadeSnap.docs.map((d) => String(d.data()['aluno_id'] ?? '')));
+      return alunosSnap.docs
+        .filter((d) => !alunosComMatricula.has(d.id))
+        .map((d) => ({ id: d.id, nome: d.data()['nome'] ?? '' }));
+    }
+    return alunosSnap.docs
+      .filter((d) => !String(d.data()['plano_id'] ?? '').trim())
+      .map((d) => ({ id: d.id, nome: d.data()['nome'] ?? '' }));
+  }
+
+  /** Reaproveita a Cloud Function `mergeDuplicateCharges` — mesma correção usada pelo app mobile. */
+  corrigirDuplicatas(): Observable<BaseResponse<MergeDuplicatesResultDto>> {
+    const academiaId = this.academiaId;
+    const fn = httpsCallable(functions, 'mergeDuplicateCharges');
+    return from(fn({ academiaId })).pipe(map((res) => ok(res.data as MergeDuplicatesResultDto)));
+  }
+
+  /** Reaproveita a Cloud Function `limparCobrancasOrfas` — mesma correção usada pelo app mobile. */
+  limparOrfas(): Observable<BaseResponse<LimparOrfasResultDto>> {
+    const academiaId = this.academiaId;
+    const fn = httpsCallable(functions, 'limparCobrancasOrfas');
+    return from(fn({ academiaId })).pipe(map((res) => ok(res.data as LimparOrfasResultDto)));
+  }
+
+  /** Reaproveita a Cloud Function `disregardChargesBeforePeriod` — mesma correção usada pelo app mobile. */
+  limpezaRetroativa(periodoCorte: string): Observable<BaseResponse<LimpezaRetroativaResultDto>> {
+    const academiaId = this.academiaId;
+    const fn = httpsCallable(functions, 'disregardChargesBeforePeriod');
+    return from(fn({ academiaId, period: periodoCorte })).pipe(map((res) => ok(res.data as LimpezaRetroativaResultDto)));
   }
 
   /** Reaproveita a Cloud Function `ensureChargesForPeriod` — mesma geração de cobrança usada pelo app mobile, idempotente (chamar de novo não duplica). */

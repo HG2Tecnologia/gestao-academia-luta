@@ -215,7 +215,7 @@
 .badge-pago     { background: rgba(34, 197, 94, 0.12); color: #16a34a; }
 .badge-pendente { background: rgba(245, 158, 11, 0.12); color: #d97706; }
 .badge-atrasado { background: rgba(239, 68, 68, 0.12); color: #dc2626; }
-.badge-cancelado { background: rgba(107, 114, 128, 0.12); color: #6b7280; }
+.badge-desconsiderado { background: rgba(107, 114, 128, 0.12); color: #6b7280; }
 .badge-previsto  { background: rgba(201,160,32,0.12); color: #C9A020; }
 
 /* Ações */
