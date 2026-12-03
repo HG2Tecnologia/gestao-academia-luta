@@ -223,11 +223,18 @@ export class FirebaseAuthService {
     }
 
     // 2+ perfis de equipe (ex: a mesma pessoa é Admin E Professor na mesma
-    // academia, ou Admin em duas academias) — não dá pra escolher sozinho
-    // qual é o "certo" sem esconder acesso de quem só vê 1; o componente de
-    // login mostra o seletor e chama `finalizarComPerfil` com a escolha.
-    // Mantém a sessão do Firebase Auth ativa (já autenticou com sucesso).
+    // academia) — se um deles for Admin, entra direto como Admin, que é
+    // sempre o perfil de maior acesso: não faz sentido perguntar. Só mostra
+    // o seletor quando não há um Admin único pra decidir sozinho (ex:
+    // Professor + Secretaria, ou Admin em duas academias diferentes). O
+    // componente de login mostra o seletor e chama `finalizarComPerfil` com
+    // a escolha. Mantém a sessão do Firebase Auth ativa (já autenticou com
+    // sucesso).
     if (perfisStaff.length > 1) {
+      const perfisAdmin = perfisStaff.filter((p) => p['perfil_nome'] === 'Admin');
+      if (perfisAdmin.length === 1) {
+        return this.finalizarLogin(conta, credential.user.email, perfisAdmin[0], perfisStaff, perfisTodos);
+      }
       throw new PrecisaEscolherPerfilError(perfisStaff, { uid, conta });
     }
 
@@ -304,6 +311,25 @@ export class FirebaseAuthService {
     localStorage.removeItem(STORAGE_KEY);
     this.currentUser.set(null);
     this.router.navigate(['/login']);
+  }
+
+  /**
+   * Espelho de `_BotaoExcluirConta._excluir` em
+   * `mobile/lib/screens/admin/configuracoes_screen.dart` — mesma Cloud
+   * Function (`excluirMinhaConta`), mesma regra de confirmação por nome da
+   * academia digitado. Lança `FirebaseFunctionsError` (`code` em
+   * `err.code`/`err.details`) para o chamador tratar as mensagens.
+   */
+  async excluirMinhaConta(academiaId: string, confirmacaoNome: string): Promise<void> {
+    const excluir = httpsCallable(functions, 'excluirMinhaConta');
+    await excluir({ academiaId, confirmacaoNome });
+    try {
+      await firebaseSignOut(auth);
+    } catch {
+      // O login pode já ter sido apagado no servidor; segue a limpeza local.
+    }
+    localStorage.removeItem(STORAGE_KEY);
+    this.currentUser.set(null);
   }
 
   isAuthenticated(): boolean {

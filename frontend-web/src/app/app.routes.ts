@@ -171,12 +171,8 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/configuracoes/configuracoes.routes').then((m) => m.configuracoesRoutes),
       },
-      {
-        path: 'catraca',
-        canActivate: [permissaoGuard({ perfis: ['Admin'] })],
-        loadChildren: () =>
-          import('./features/catraca/catraca.routes').then((m) => m.catracaRoutes),
-      },
+      // Catraca oculta: integração com leitor físico (Toletus) ainda não foi
+      // validada com hardware real — rota desativada até então.
       {
         path: 'planos',
         canActivate: [permissaoGuard({ perfis: ['Admin', 'Secretaria'] })],
