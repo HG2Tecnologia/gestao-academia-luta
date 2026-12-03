@@ -7,10 +7,12 @@ import '../../core/ad_banner.dart';
 import '../../core/auth_storage.dart';
 import '../../core/theme/context_ext.dart';
 import '../../l10n/app_localizations.dart';
+import '../../core/feature_flags.dart';
 import '../../core/firestore_service.dart';
 import '../../core/graduacao_order.dart';
 import '../../core/turma_service.dart';
 import '../../core/widgets.dart';
+import '../professor/chamada_foto_screen.dart';
 import 'turmas_screen.dart' show TurmaFormSheet;
 
 /// Critérios de ordenação da lista de alunos da turma.
@@ -117,6 +119,10 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
   // Modo professor: permissões concedidas pela academia.
   bool _podeDarPresenca = true;
 
+  // Reconhecimento facial (beta): precisa da flag global + da academia ter
+  // ativado em Configurações.
+  bool _reconhecimentoFacialAtivo = false;
+
   bool get _pm => widget.professorMode;
 
   @override
@@ -131,9 +137,14 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
       if (_tabCtrl.index == 1 && !_tabCtrl.indexIsChanging) _loadPresencaData();
     });
     _ctrl.addListener(_filtrar);
-    _load();
-    // O listener do TabController não dispara para o índice inicial.
-    if (_tabCtrl.index == 1) _loadPresencaData();
+    _load().then((_) {
+      // O listener do TabController não dispara para o índice inicial —
+      // e _academiaId só fica pronto depois que _load() termina (por isso
+      // não dava pra chamar isso direto aqui, sem o then: quem entrava já
+      // na aba de Presença via atalho via a lista sempre vazia, porque
+      // _loadPresencaData() aborta de cara se _academiaId ainda for nulo).
+      if (_tabCtrl.index == 1) _loadPresencaData();
+    });
   }
 
   @override
@@ -173,6 +184,7 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
         ),
         firestoreService.getAlunos(_academiaId!),
         firestoreService.getGraduacoes(_academiaId!, detalhadas: true),
+        firestoreService.getAcademia(_academiaId!).catchError((_) => null),
       ]);
 
       final turmaData = results[0] as Map<String, dynamic>?;
@@ -186,6 +198,7 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
       final matriculas = (results[4] as List).cast<Map<String, dynamic>>();
       final todosAlunos = (results[5] as List).cast<Map<String, dynamic>>();
       final graduacoes = (results[6] as List).cast<Map<String, dynamic>>();
+      final academiaData = results[7] as Map<String, dynamic>?;
       final faixasAtuaisPorAluno = montarFaixasAtuaisPorAluno(graduacoes);
 
       final alunoMap = <String, Map<String, dynamic>>{
@@ -254,6 +267,8 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
           _horarios = horariosList;
           _aptosGraduar = aptosSet;
           _temOrdemManual = temOrdemManual;
+          _reconhecimentoFacialAtivo =
+              academiaData?['reconhecimento_facial_ativo'] as bool? ?? true;
           _podeReordenar =
               !_pm ||
               (user?.temPermissao('acesso_turmas_todas') ?? false) ||
@@ -2005,6 +2020,57 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
             ],
           ),
         ),
+        if (kFeatureReconhecimentoFacialAtiva && _reconhecimentoFacialAtivo)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: SizedBox(
+              height: 48,
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () {
+                  final academiaId = _academiaId;
+                  if (academiaId == null) return;
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChamadaFotoScreen(
+                        academiaId: academiaId,
+                        turmaId: widget.turmaId,
+                        turmaNome: (_turma?['nome'] ?? _l.tdClassFallback)
+                            .toString(),
+                        alunos: _alunos,
+                        data: _dataSel,
+                      ),
+                    ),
+                  ).then((_) {
+                    // Recarrega tudo (não só a presença): a chamada por
+                    // foto pode ter salvo consentimento e rosto novos nos
+                    // alunos, e _alunos (passado por referência à tela)
+                    // só reflete isso depois de um _load() de verdade.
+                    _load();
+                    // _load() não toca em _presentesNaData/_presencaIds —
+                    // só _loadPresencaData() faz isso (ver listener do
+                    // TabController acima). Sem isso, quem marcou presença
+                    // na chamada por foto só via o aluno virar "presente"
+                    // depois de trocar de aba e voltar.
+                    _loadPresencaData();
+                  });
+                },
+                icon: const Icon(Icons.camera_alt_rounded, size: 18),
+                label: Text(
+                  _l.pfTakePhoto,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.c.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (_alunos.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -2089,10 +2155,13 @@ class _AdminTurmaDetalheScreenState extends State<AdminTurmaDetalheScreen>
                           ),
                         );
                       }
-                      return ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        itemCount: lista.length,
-                        itemBuilder: (_, i) => _buildPresencaCard(lista[i]),
+                      return RefreshIndicator(
+                        onRefresh: _loadPresencaData,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          itemCount: lista.length,
+                          itemBuilder: (_, i) => _buildPresencaCard(lista[i]),
+                        ),
                       );
                     },
                   ),
@@ -2907,7 +2976,7 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
   List<Map<String, dynamic>> _filtrados = [];
   bool _loading = true;
   bool _salvando = false;
-  String? _selecionadoId;
+  final Set<String> _selecionados = {};
 
   @override
   void initState() {
@@ -2962,20 +3031,22 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
   }
 
   Future<void> _matricular() async {
-    if (_selecionadoId == null) return;
+    if (_selecionados.isEmpty) return;
     setState(() => _salvando = true);
     try {
-      await firestoreService.addMatricula(widget.academiaId, {
-        'aluno_id': _selecionadoId,
-        'turma_id': widget.turmaId,
-        'data_matricula': DateTime.now().toUtc().toIso8601String(),
-        'ativo': true,
-      });
-      await firestoreService.vincularPlanoPadraoDaTurma(
-        widget.academiaId,
-        alunoId: _selecionadoId!,
-        turmaId: widget.turmaId,
-      );
+      for (final alunoId in _selecionados) {
+        await firestoreService.addMatricula(widget.academiaId, {
+          'aluno_id': alunoId,
+          'turma_id': widget.turmaId,
+          'data_matricula': DateTime.now().toUtc().toIso8601String(),
+          'ativo': true,
+        });
+        await firestoreService.vincularPlanoPadraoDaTurma(
+          widget.academiaId,
+          alunoId: alunoId,
+          turmaId: widget.turmaId,
+        );
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted)
@@ -3032,9 +3103,9 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
                 )
               else
                 TextButton(
-                  onPressed: _selecionadoId == null ? null : _matricular,
+                  onPressed: _selecionados.isEmpty ? null : _matricular,
                   style: TextButton.styleFrom(
-                    backgroundColor: _selecionadoId != null
+                    backgroundColor: _selecionados.isNotEmpty
                         ? context.c.primary.withValues(alpha: 0.12)
                         : Colors.transparent,
                     padding: const EdgeInsets.symmetric(
@@ -3046,9 +3117,11 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
                     ),
                   ),
                   child: Text(
-                    _l.commonConfirm,
+                    _selecionados.isEmpty
+                        ? _l.commonConfirm
+                        : '${_l.commonConfirm} (${_selecionados.length})',
                     style: TextStyle(
-                      color: _selecionadoId != null
+                      color: _selecionados.isNotEmpty
                           ? context.c.primary
                           : context.c.onSurfaceVariant,
                       fontWeight: FontWeight.w700,
@@ -3111,10 +3184,13 @@ class _MatriculaSheetState extends State<_MatriculaSheet> {
                   final a = _filtrados[i];
                   final id = a['id']?.toString() ?? '';
                   final nome = a['nome'] as String? ?? '';
-                  final sel = _selecionadoId == id;
+                  final sel = _selecionados.contains(id);
                   return GestureDetector(
-                    onTap: () =>
-                        setState(() => _selecionadoId = sel ? null : id),
+                    onTap: () => setState(
+                      () => sel
+                          ? _selecionados.remove(id)
+                          : _selecionados.add(id),
+                    ),
                     child: Container(
                       margin: const EdgeInsets.only(bottom: 6),
                       padding: const EdgeInsets.symmetric(

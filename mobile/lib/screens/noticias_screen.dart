@@ -4,7 +4,7 @@ import '../core/auth_storage.dart';
 import '../core/theme/context_ext.dart';
 import '../l10n/app_localizations.dart';
 import '../core/firestore_service.dart';
-import '../core/whats_new_service.dart';
+import 'shared/avisos_historico_screen.dart';
 
 class NoticiasScreen extends StatefulWidget {
   const NoticiasScreen({super.key});
@@ -80,7 +80,12 @@ class _NoticiasScreenState extends State<NoticiasScreen> {
                 padding: const EdgeInsets.all(16),
                 itemCount: _items.isEmpty ? 2 : _items.length + 1,
                 itemBuilder: (context, index) {
-                  if (index == 0) return const ReleaseNotesNewsCard();
+                  if (index == 0) {
+                    return const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: AvisosMenuTile(),
+                    );
+                  }
                   if (_items.isEmpty) {
                     return Padding(
                       padding: const EdgeInsets.only(top: 48),

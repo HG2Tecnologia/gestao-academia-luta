@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -61,6 +62,7 @@ import 'screens/shared/qr_scan_screen.dart';
 import 'screens/shared/relatorio_presencas_screen.dart';
 import 'screens/noticias_screen.dart';
 import 'screens/admin/admin_noticias_screen.dart';
+import 'screens/admin/faq_screen.dart';
 import 'screens/admin/grupos_familiares_screen.dart';
 import 'screens/admin/admin_pesquisa_screen.dart';
 import 'screens/admin/admin_pesquisa_templates_screen.dart';
@@ -95,12 +97,35 @@ Future<void> _conectarEmuladores() async {
   debugPrint('🔧 Firebase apontado para emuladores em $host');
 }
 
+/// Relatório automático de erros em produção (Crashlytics): sem isso, uma
+/// exceção não tratada em qualquer tela (ex.: numa tela que fica presa num
+/// loading infinito, como já aconteceu na chamada por foto) não deixa
+/// nenhum rastro — nem no dispositivo do usuário, nem pra nós. Captura
+/// tanto erros do framework Flutter (`FlutterError.onError`) quanto erros
+/// assíncronos fora dele (`PlatformDispatcher.onError`, ex.: dentro de um
+/// `Future` sem try/catch chamado a partir do `initState`).
+Future<void> _configurarCrashlytics() async {
+  if (kDebugMode) {
+    // Em debug, deixa os erros aparecerem no console normalmente em vez de
+    // ir pro Crashlytics — evita poluir o painel com erros de desenvolvimento.
+    await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(false);
+    return;
+  }
+  await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
+  FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+  PlatformDispatcher.instance.onError = (error, stack) {
+    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+    return true;
+  };
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting();
   await loadAppSettings();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   if (_kUseFirebaseEmulator) await _conectarEmuladores();
+  await _configurarCrashlytics();
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   await AdService.instance.init();
   runApp(const TatameApp());
@@ -145,6 +170,7 @@ final _router = GoRouter(
       path: '/admin/noticias',
       builder: (_, __) => const AdminNoticiasScreen(),
     ),
+    GoRoute(path: '/admin/faq', builder: (_, __) => const AdminFaqScreen()),
     GoRoute(
       path: '/admin/grupos-familiares',
       builder: (_, __) => const AdminGruposFamiliaresScreen(),

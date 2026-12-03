@@ -5,6 +5,7 @@ const { logger } = require("firebase-functions");
 const admin = require("firebase-admin");
 const { FieldValue } = require("firebase-admin/firestore");
 const { profileRole, removeAcademyProfiles, removeProfileRef } = require("./domain/account");
+const { GMAIL_APP_PASSWORD, enviarAvisoInterno, renderEmail } = require("./mailer");
 
 const db = admin.firestore();
 const auth = admin.auth();
@@ -12,7 +13,33 @@ const IDENTITY_FUNCTION_OPTIONS = {
   serviceAccount: "identity-functions@sensei-manager-d64c0.iam.gserviceaccount.com",
   timeoutSeconds: 540,
   memory: "512MiB",
+  secrets: [GMAIL_APP_PASSWORD],
 };
+
+/** Aviso melhor-esforço: nunca lança, só loga em caso de falha de envio. */
+async function avisarExclusaoAcademia({ academiaId, academia, solicitadoPorNome }) {
+  try {
+    const nome = academia.nome || "—";
+    const { text, html } = renderEmail({
+      titulo: "Conta de academia excluída",
+      subtitulo: nome,
+      corFaixa: "#dc2626",
+      linhas: [
+        ["Academia", nome],
+        ["E-mail", academia.email || "—"],
+        ["Telefone", academia.telefone || "não informado"],
+        ["Excluído por", solicitadoPorNome || "—"],
+        ["Quando", new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })],
+        ["ID da academia", academiaId],
+      ],
+    });
+    await enviarAvisoInterno({ subject: `Conta excluída: ${nome}`, text, html });
+  } catch (e) {
+    logger.error("avisarExclusaoAcademia: falha ao enviar e-mail", {
+      academiaId, motivo: e.message,
+    });
+  }
+}
 
 /** Compara nomes ignorando caixa e espaços extras. */
 function normalizarNome(value) {
@@ -114,9 +141,17 @@ async function excluirSoPerfil({ uid, conta, perfil, academiaId }) {
  * perfil em nenhuma outra academia. Idempotente: se uma tentativa anterior
  * parou no meio, chamar de novo termina o serviço.
  */
-async function excluirAcademia({ uid, academiaId }) {
+async function excluirAcademia({ uid, academiaId, solicitadoPorNome }) {
   const academiaRef = db.collection("academias").doc(academiaId);
+  // Captura os dados ANTES do recursiveDelete apagar o doc — depois não tem
+  // mais de onde ler nome/e-mail/telefone pra avisar por e-mail.
+  const academiaSnapAntes = await academiaRef.get();
+  const academiaAntes = academiaSnapAntes.data() || null;
+
   await db.recursiveDelete(academiaRef);
+  if (academiaAntes) {
+    await avisarExclusaoAcademia({ academiaId, academia: academiaAntes, solicitadoPorNome });
+  }
 
   const contas = await contasDaAcademia(academiaId);
   let loginsApagados = 0;
@@ -163,7 +198,7 @@ exports.excluirMinhaConta = onCall(IDENTITY_FUNCTION_OPTIONS, async (request) =>
   }
 
   // Academia já apagada numa tentativa anterior: só termina a limpeza.
-  const resultado = await excluirAcademia({ uid, academiaId });
+  const resultado = await excluirAcademia({ uid, academiaId, solicitadoPorNome: perfil.nome });
   logger.info("Academia excluída pelo admin", { academiaId, uid, ...resultado });
   return { ok: true, ...resultado };
 });

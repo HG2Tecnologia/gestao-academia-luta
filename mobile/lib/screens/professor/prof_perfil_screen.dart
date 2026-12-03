@@ -5,8 +5,7 @@ import '../../core/app_version_label.dart';
 import '../../core/auth_storage.dart';
 import '../../core/plan_service.dart';
 import '../../core/appearance_controls.dart';
-import '../../core/release_notes.dart';
-import '../../core/whats_new_service.dart';
+import '../shared/avisos_historico_screen.dart';
 import '../../core/theme/context_ext.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/drawer_helper.dart';
@@ -309,7 +308,7 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
                     const AppearanceSettingsCard(),
 
                     const SizedBox(height: 12),
-                    const ReleaseNotesMenuTile(viewer: ReleaseViewer.academy),
+                    const AvisosMenuTile(),
 
                     const SizedBox(height: 32),
 

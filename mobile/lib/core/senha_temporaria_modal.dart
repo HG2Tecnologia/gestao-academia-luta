@@ -284,6 +284,13 @@ Future<void> mostrarSenhaTemporaria(
   // próprio bottom sheet deixa de existir, então o toast de "copiado" tem
   // que sair pelo Messenger da tela que chamou, não pelo `ctx` do modal.
   final messenger = ScaffoldMessenger.of(context);
+  // Sem isso, o UIActivityViewController do iOS pode simplesmente não abrir
+  // (mesmo requisito de ancoragem que já valia pros botões de compartilhar
+  // relatório em financeiro_screen.dart/relatorio_presencas_screen.dart).
+  final box = context.findRenderObject() as RenderBox?;
+  final origem = box == null
+      ? null
+      : (box.localToGlobal(Offset.zero) & box.size);
 
   return showModalBottomSheet<void>(
     context: context,
@@ -426,6 +433,7 @@ Future<void> mostrarSenhaTemporaria(
                     child: FilledButton.icon(
                       onPressed: () => Share.share(
                         l.tempPwShareText(nome, comoEntrar, senha),
+                        sharePositionOrigin: origem,
                       ),
                       style: FilledButton.styleFrom(
                         backgroundColor: ctx.c.primary,

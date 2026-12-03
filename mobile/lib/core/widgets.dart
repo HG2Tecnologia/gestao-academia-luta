@@ -110,25 +110,38 @@ class _AjudaGrausColoridosDialogState
         ),
       ),
       actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      // `AlertDialog.actions` empilha os filhos num `OverflowBar`, que não
+      // aceita `Expanded`/`Flexible` como filho direto — funciona enquanto o
+      // OverflowBar cabe tudo numa linha, mas quebra (FlutterError: type
+      // '_OverflowBarParentData' is not a subtype of type 'FlexParentData')
+      // assim que ele precisa empilhar em coluna (tela estreita, fonte maior
+      // por acessibilidade, etc.). Por isso os botões vão como UM action só,
+      // dentro de um Row — o Expanded aí dentro é válido.
       actions: [
-        if (_pagina > 0)
-          TextButton(onPressed: _voltar, child: Text(l.commonBack)),
-        Expanded(
-          child: ElevatedButton(
-            onPressed: _avancar,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: context.c.primary,
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+        Row(
+          children: [
+            if (_pagina > 0) ...[
+              TextButton(onPressed: _voltar, child: Text(l.commonBack)),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: ElevatedButton(
+                onPressed: _avancar,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: context.c.primary,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(
+                  _pagina == _totalPaginas - 1 ? l.commonUnderstood : l.commonNext,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
               ),
             ),
-            child: Text(
-              _pagina == _totalPaginas - 1 ? l.commonUnderstood : l.commonNext,
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
+          ],
         ),
       ],
     );

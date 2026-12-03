@@ -98,12 +98,28 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // FAQ dinâmico e avisos dinâmicos (modal de novidades) — conteúdo global,
+    // igual pra todas as academias. Só leitura pelo cliente; escrita é sempre
+    // via Admin SDK/console (script de seed ou edição manual no Firestore).
+    match /faq_itens/{doc} {
+      allow read: if isAuth();
+      allow write: if false;
+    }
+
+    match /avisos/{doc} {
+      allow read: if isAuth();
+      allow write: if false;
+    }
+
     // Campos de assinatura (Sensei PRO) — nunca escritos pelo cliente. Só as
     // Cloud Functions `ativarAssinaturaIOS`/`ativarAssinaturaAndroid`
     // escrevem aqui, via Admin SDK (que ignora estas regras), depois de
     // validar a compra de verdade junto à Apple/Google. Sem isso, qualquer
     // Admin/Secretaria poderia se auto-conceder o plano Pro só escrevendo
     // esses campos direto no documento.
+    // `academia_parceira` também entra aqui: é quem decide (via trigger em
+    // parceria-functions.js) se a academia ganha Pro de cortesia por
+    // parceria comercial — é controle nosso (HG2), não do Admin da academia.
     function camposPlanoProtegidos() {
       return ['plano_tipo', 'plano_expiracao', 'plano_produto_id',
               'plano_plataforma', 'plano_ambiente', 'plano_assinado_em',
@@ -111,7 +127,8 @@ service cloud.firestore {
               'plano_status', 'plano_origem', 'plano_renovacao_automatica',
               'acesso_web', 'web_cortesia_ate', 'plano_transacao_em', 'criado_em',
               'cupom_base_plan_android', 'turmas_ativas_contagem',
-              'alunos_ativos_contagem', 'funcionarios_contagem'];
+              'alunos_ativos_contagem', 'funcionarios_contagem',
+              'academia_parceira'];
     }
 
     // Academia nova nasce sem plano: app e web enviam só `plano_tipo: 0` e
