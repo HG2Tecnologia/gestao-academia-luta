@@ -1,6 +1,7 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { OnboardingWizardComponent } from './onboarding-wizard/onboarding-wizard.component';
 import { FirebaseAuthService } from '../../core/services/firebase-auth.service';
 import { DashboardService, DashboardResumoDto, FrequenciaDiariaDto } from '../../core/services/dashboard.service';
 import { AlunoService } from '../../core/services/aluno.service';
@@ -20,7 +21,7 @@ type FiltroPag = 'hoje' | 'semana' | 'mes';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, OnboardingWizardComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.css'],
 })
@@ -50,7 +51,10 @@ export class DashboardComponent implements OnInit {
   readonly temModalidades = signal(false);
   readonly temPlanos = signal(false);
   readonly temProfessores = signal(false);
-  readonly mostrarBoasVindas = signal(false);
+  readonly wizardAberto = signal(false);
+  readonly wizardIndiceInicial = signal(0);
+  private readonly onboardingVisto = signal(false);
+  readonly onboardingConcluido = signal(false);
   /** Mensagem não-técnica — nunca expõe `chave`/`motivo` internos da pendência. */
   readonly avisoModalidadesPendentes = signal(false);
   /** 'pendente'/'erro' — recuperável com um clique, diferente de pendente_revisao (que não se resolve só tentando de novo). */
@@ -142,6 +146,12 @@ export class DashboardComponent implements OnInit {
   readonly setupCompleto = computed(() => this.passos().every(p => p.feito));
   readonly passosFeitos = computed(() => this.passos().filter(p => p.feito).length);
 
+  /** Banner de retomada: já viu o assistente, não concluiu, setup ainda incompleto, e o assistente não está aberto agora. */
+  readonly mostrarRetomada = computed(() =>
+    !this.perfilProfessor && !this.carregando() && !this.setupCompleto() &&
+    this.onboardingVisto() && !this.onboardingConcluido() && !this.wizardAberto(),
+  );
+
   readonly mesNomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   readonly mesAtual = new Date().getMonth();
 
@@ -150,15 +160,39 @@ export class DashboardComponent implements OnInit {
     if (!this.perfilProfessor) {
       this.verificarStatusModalidades();
       this.academiaService.getCurrent().subscribe({
-        next: (res) => this.mostrarBoasVindas.set(res.dados?.onboardingBemVindoVisto === false),
+        next: (res) => {
+          const visto = res.dados?.onboardingBemVindoVisto === true;
+          this.onboardingVisto.set(visto);
+          this.onboardingConcluido.set(res.dados?.onboardingConcluido === true);
+          // Primeira vez: abre o assistente sozinho. Depois disso, só reabre se o Admin pedir (card de retomada).
+          this.wizardAberto.set(!visto);
+        },
       });
     }
   }
 
-  /** Fecha o modal de boas-vindas e grava que já foi visto (não reabre em outro F5/dispositivo). */
-  fecharBoasVindas(): void {
-    this.mostrarBoasVindas.set(false);
-    this.academiaService.marcarBemVindoVisto().subscribe({ error: () => {} });
+  /** Abre o assistente — do zero ou retomando no primeiro passo ainda pendente. */
+  abrirWizard(): void {
+    const indicePendente = this.passos().findIndex((p) => !p.feito);
+    this.wizardIndiceInicial.set(indicePendente === -1 ? 0 : indicePendente + 1); // +1 pois a etapa 0 é "boas-vindas"
+    this.wizardAberto.set(true);
+  }
+
+  /** Fechado antes do fim (pulou, ou saiu pra fazer uma ação real) — marca como visto, mas não como concluído. */
+  fecharWizard(): void {
+    this.wizardAberto.set(false);
+    if (!this.onboardingVisto()) {
+      this.onboardingVisto.set(true);
+      this.academiaService.marcarBemVindoVisto().subscribe({ error: () => {} });
+    }
+  }
+
+  /** Chegou ao fim do assistente e confirmou. */
+  concluirWizard(): void {
+    this.wizardAberto.set(false);
+    this.onboardingVisto.set(true);
+    this.onboardingConcluido.set(true);
+    this.academiaService.marcarOnboardingConcluido().subscribe({ error: () => {} });
   }
 
   /** Rebusca tudo da tela — os dados não são em tempo real. */

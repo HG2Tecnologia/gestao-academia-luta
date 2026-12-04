@@ -29,10 +29,12 @@ export interface AcademiaDto {
   notifGraduacaoPresencasMinimas: number;
   reconhecimentoFacialAtivo: boolean;
 
-  // Onboarding — não existe no app mobile (lá o modal é sempre reavaliado
-  // client-side, sem persistir), mas o web precisa persistir pra não
-  // reabrir toda vez que o Admin dá F5 no dashboard.
+  // Onboarding — mesmos campos lidos/gravados pelo app mobile
+  // (`mobile/lib/screens/admin/dashboard_screen.dart`), pra não reabrir o
+  // assistente em outra plataforma depois de já ter sido visto/concluído ali.
   onboardingBemVindoVisto: boolean;
+  /** true só quando o assistente passo a passo foi concluído (não quando só foi fechado/pulado). */
+  onboardingConcluido: boolean;
 }
 
 export interface UpdateAcademiaRequest {
@@ -63,4 +65,5 @@ export type UpdateAcademiaConfigRequest = Partial<{
   notifGraduacaoPresencasMinimas: number;
   reconhecimentoFacialAtivo: boolean;
   onboardingBemVindoVisto: boolean;
+  onboardingConcluido: boolean;
 }>;

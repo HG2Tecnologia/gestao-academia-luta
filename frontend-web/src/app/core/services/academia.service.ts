@@ -31,6 +31,7 @@ const CONFIG_KEYS: Record<keyof UpdateAcademiaConfigRequest, string> = {
   notifGraduacaoPresencasMinimas: 'notif_graduacao_presencas_minimas',
   reconhecimentoFacialAtivo: 'reconhecimento_facial_ativo',
   onboardingBemVindoVisto: 'onboarding_bem_vindo_visto',
+  onboardingConcluido: 'onboarding_concluido',
 };
 
 /**
@@ -85,6 +86,7 @@ export class AcademiaService {
           notifGraduacaoPresencasMinimas: a['notif_graduacao_presencas_minimas'] ?? 40,
           reconhecimentoFacialAtivo: a['reconhecimento_facial_ativo'] !== false,
           onboardingBemVindoVisto: a['onboarding_bem_vindo_visto'] === true,
+          onboardingConcluido: a['onboarding_concluido'] === true,
         });
       }),
     );
@@ -126,6 +128,7 @@ export class AcademiaService {
           notifGraduacaoPresencasMinimas: 40,
           reconhecimentoFacialAtivo: true,
           onboardingBemVindoVisto: false,
+          onboardingConcluido: false,
         }),
       ),
     );
@@ -141,8 +144,13 @@ export class AcademiaService {
     return from(updateDoc(doc(db, 'academias', academiaId), payload));
   }
 
-  /** Marca o modal de boas-vindas como visto — chamado uma vez, ao fechar o modal. */
+  /** Marca que o assistente de boas-vindas já foi aberto (fechado ou pulado) — não reabre sozinho depois disso. */
   marcarBemVindoVisto(): Observable<void> {
     return this.updateConfig({ onboardingBemVindoVisto: true });
+  }
+
+  /** Marca o assistente passo a passo como concluído de fato (último passo, não só fechado/pulado). */
+  marcarOnboardingConcluido(): Observable<void> {
+    return this.updateConfig({ onboardingBemVindoVisto: true, onboardingConcluido: true });
   }
 }

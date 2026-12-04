@@ -38,42 +38,15 @@
     </div>
   }
 
-  <!-- Onboarding: aparece enquanto o setup não está completo -->
-  @if (!perfilProfessor && !carregando() && !setupCompleto()) {
-    <div class="onboarding-card">
-      <div class="onboarding-header">
-        <div class="onboarding-icon">
-          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/>
-          </svg>
-        </div>
-        <div>
-          <div class="onboarding-titulo">Primeiros passos</div>
-          <div class="onboarding-subtitulo">Siga a ordem abaixo para configurar sua academia.</div>
-        </div>
-        <div class="onboarding-progresso">{{ passosFeitos() }}/{{ passos().length }}</div>
+  <!-- Retomada do assistente de configuração: banner enxuto, não o checklist grande de antes -->
+  @if (mostrarRetomada()) {
+    <div class="retomada-card">
+      <div class="retomada-icone">🥋</div>
+      <div class="retomada-corpo">
+        <div class="retomada-titulo">Continue configurando sua academia</div>
+        <div class="retomada-subtitulo">{{ passosFeitos() }} de {{ passos().length }} passos concluídos.</div>
       </div>
-      <div class="onboarding-barra">
-        <div class="onboarding-barra-fill" [style.width.%]="(passosFeitos() / passos().length) * 100"></div>
-      </div>
-      <div class="onboarding-steps">
-        @for (passo of passos(); track passo.id; let i = $index) {
-          <div class="onboarding-step" [class.feito]="passo.feito" [class.bloqueado]="!passo.feito && i > 0 && !passos()[i-1].feito">
-            <div class="step-numero">
-              @if (passo.feito) {
-                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>
-              } @else { {{ i + 1 }} }
-            </div>
-            <div class="step-corpo">
-              <div class="step-titulo">{{ passo.titulo }}</div>
-              <div class="step-descricao">{{ passo.descricao }}</div>
-            </div>
-            @if (!passo.feito) {
-              <a [routerLink]="passo.link" class="step-btn">{{ passo.linkLabel }} →</a>
-            }
-          </div>
-        }
-      </div>
+      <button type="button" class="retomada-btn" (click)="abrirWizard()">Continuar →</button>
     </div>
   }
 
@@ -295,21 +268,13 @@
   }
 </div>
 
-@if (mostrarBoasVindas()) {
-  <div class="bv-overlay">
-    <div class="bv-dialog">
-      <div class="bv-icon">🥋</div>
-      <h2 class="bv-titulo">Bem-vindo(a) ao Sensei Manager, {{ primeiroNome }}!</h2>
-      <p class="bv-texto">
-        Você tem <strong>30 dias grátis</strong> com acesso completo ao plano <strong>Black Belt</strong> —
-        web e app liberados, sem restrição. Depois desse período, se não houver uma assinatura ativa,
-        o acesso (web e app) é bloqueado até a academia assinar um plano.
-      </p>
-      <p class="bv-texto">
-        Siga o checklist <strong>"Primeiros passos"</strong> aqui abaixo pra configurar sua academia. E se
-        tiver dúvida em qualquer tela, o botão de ajuda no canto da página tem o passo a passo completo.
-      </p>
-      <button class="bv-btn" (click)="fecharBoasVindas()">Vamos começar →</button>
-    </div>
-  </div>
+@if (wizardAberto()) {
+  <app-onboarding-wizard
+    [nome]="primeiroNome"
+    [passos]="passos()"
+    [indiceInicial]="wizardIndiceInicial()"
+    (fechar)="fecharWizard()"
+    (irPara)="fecharWizard()"
+    (concluir)="concluirWizard()"
+  />
 }
