@@ -1092,12 +1092,6 @@
 }
 @media (max-width: 760px) { .pricing-plans-2-equal { grid-template-columns: 1fr; max-width: 480px; } }
 
-/* Variante com 3 colunas (card de teste grátis + os 2 planos pagos), igual à
-   referência do kit v2 — sem criar um tier gratuito permanente de verdade,
-   só o destaque visual do teste. */
-.pricing-plans-3-equal { grid-template-columns: repeat(3, 1fr); max-width: 1080px; }
-@media (max-width: 920px) { .pricing-plans-3-equal { grid-template-columns: 1fr; max-width: 480px; } }
-
 /* ── Seção de preços em fundo claro (kit v2: quebra de contraste intencional) ── */
 .pricing-light {
   --bg: #F5F5F5;
@@ -1112,14 +1106,32 @@
   color: var(--fg);
 }
 .pricing-light .plan-card { box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-.plan-trial-card {
-  display: flex; flex-direction: column; gap: 16px;
-  background: var(--bg-2); border: 1px dashed var(--line-2); border-radius: 20px;
-  padding: 32px 28px; justify-content: center;
+
+/* ── Modal "Teste grátis por 30 dias" ── */
+.trial-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 24px;
 }
-.plan-trial-card .plan-name { font-size: 20px; font-weight: 700; }
-.plan-trial-card .plan-desc { color: var(--fg-3); font-size: 14px; line-height: 1.5; }
-.plan-trial-card .plan-price-row { font-size: 32px; font-weight: 700; color: var(--accent); }
+.trial-modal {
+  position: relative;
+  background: #141414;
+  border: 1px solid var(--line-2, #3a3a3a);
+  border-radius: 20px;
+  padding: 36px 32px;
+  max-width: 420px;
+  width: 100%;
+  text-align: center;
+  animation: chat-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.trial-modal-title { font-family: var(--display); font-size: 22px; font-weight: 700; color: #F5F5F5; }
+.trial-modal-sub { margin-top: 12px; font-size: 14px; line-height: 1.5; color: #B5B5B5; }
+.trial-modal-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
 
 /* ── Legacy pricing (keep for safety) ── */
 .pricing-plans {
@@ -1477,8 +1489,10 @@
   box-shadow: 0 8px 32px rgba(201,160,32,0.35);
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
+.lp .chat-trigger-btn { background: var(--accent); color: #0a0a0a; }
 .chat-trigger-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(201,160,32,0.5); }
-.chat-trigger-btn.chat-open { background: var(--bg-3); color: var(--fg); border: 1px solid var(--line-2); box-shadow: none; padding: 13px; }
+.chat-trigger-btn.chat-open,
+.lp .chat-trigger-btn.chat-open { background: #181818; color: #F5F5F5; border: 1px solid var(--line-2); box-shadow: none; padding: 13px; }
 .chat-trigger-label { font-size: 14px; }
 
 @media (max-width: 480px) {

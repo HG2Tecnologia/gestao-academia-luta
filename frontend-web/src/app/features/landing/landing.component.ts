@@ -31,8 +31,11 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
 
   readonly chatOpen = signal(false);
   readonly faqAberto = signal<number | null>(null);
+  readonly trialModalOpen = signal(false);
   toggleChat(): void { this.chatOpen.update(v => !v); }
   toggleFaq(i: number): void { this.faqAberto.update(v => v === i ? null : i); }
+  openTrialModal(): void { this.trialModalOpen.set(true); }
+  closeTrialModal(): void { this.trialModalOpen.set(false); }
 
   readonly faqItems = [
     {
