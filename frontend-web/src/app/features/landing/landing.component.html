@@ -47,89 +47,15 @@
             <div class="dash-url">app.senseimanager.com.br</div>
             <div style="width: 56px"></div>
           </div>
-          <div class="dash-body">
-            <aside class="dash-sidebar">
-              <div class="dash-side-brand">
-                <img src="images/logo_app.webp" width="256" height="256" alt="Sensei Manager" style="width:18px;height:18px;object-fit:contain;border-radius:4px">
-                Sensei Manager
-              </div>
-              <div class="dash-side-item active">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M3 12l9-9 9 9M5 10v10h14V10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                Dashboard
-              </div>
-              <div class="dash-side-item">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM3 21v-1a7 7 0 0 1 14 0v1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                Alunos
-              </div>
-              <div class="dash-side-item">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM3 21v-1a7 7 0 0 1 14 0v1M21 21v-1a5 5 0 0 0-3-4.58" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                Turmas
-              </div>
-              <div class="dash-side-item">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M22 10v6M2 10l10-5 10 5-10 5z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M6 12v5c3 3 9 3 12 0v-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                Graduação
-              </div>
-              <div class="dash-side-item">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M6 9H4a2 2 0 0 1-2-2V5h4M18 9h2a2 2 0 0 0 2-2V5h-4M8 21h8M12 17v4M5 5h14v6a7 7 0 0 1-14 0V5z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                Ranking
-              </div>
-              <div class="dash-side-item">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><line x1="12" y1="1" x2="12" y2="23" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                Financeiro
-              </div>
-              <div class="dash-side-sep"></div>
-              <div class="dash-side-item">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="currentColor" stroke-width="1.5"/></svg>
-                Configurações
-              </div>
-            </aside>
-            <main class="dash-main">
-              <div class="dash-h">
-                <div>
-                  <div style="font-family:var(--mono);font-size:9px;color:var(--fg-3);letter-spacing:0.08em;text-transform:uppercase">Olá, Mestre Carlos</div>
-                  <div class="dash-title">Visão Geral · Novembro 2026</div>
-                </div>
-                <div class="badge" style="padding:4px 10px;font-size:9px"><span class="dot"></span>Ao vivo</div>
-              </div>
-              <div class="dash-stats">
-                @for (stat of dashStats(); track stat.label) {
-                  <div class="dash-stat">
-                    <div class="label">{{ stat.label }}</div>
-                    <div class="val">{{ stat.val }}</div>
-                    <div class="delta">{{ stat.delta }} vs. anterior</div>
-                  </div>
-                }
-              </div>
-              <div class="dash-chart">
-                <div class="chart-h">
-                  <div class="label">Frequência diária</div>
-                  <div class="label">Últimos 14 dias</div>
-                </div>
-                <div class="chart-bars">
-                  @for (bar of bars(); track $index) {
-                    <div class="chart-bar" [style.height.%]="bar"></div>
-                  }
-                </div>
-              </div>
-              <div class="dash-list">
-                <div class="dash-list-h">Pagamentos a vencer</div>
-                <div class="dash-list-row">
-                  <span>Bruno Yamamoto · Faixa Roxa</span>
-                  <span style="color:var(--fg-3);font-family:var(--mono);font-size:11px">R$ 280</span>
-                  <span class="pill paid">Pago</span>
-                </div>
-                <div class="dash-list-row">
-                  <span>Letícia Andrade · Faixa Azul</span>
-                  <span style="color:var(--fg-3);font-family:var(--mono);font-size:11px">R$ 280</span>
-                  <span class="pill pending">Pendente</span>
-                </div>
-                <div class="dash-list-row">
-                  <span>Rafael Costa · Faixa Branca</span>
-                  <span style="color:var(--fg-3);font-family:var(--mono);font-size:11px">R$ 220</span>
-                  <span class="pill due">Atrasado</span>
-                </div>
-              </div>
-            </main>
+          <div class="dash-body dash-body-screenshot">
+            <img
+              src="images/dashboard-screenshot-real.webp"
+              width="1600"
+              height="774"
+              loading="lazy"
+              alt="Dashboard real do Sensei Manager, com conta de demonstração"
+              style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top"
+            >
           </div>
         </div>
         <div class="phone hero-phone">
