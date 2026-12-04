@@ -12,6 +12,8 @@ import { ResumoFinanceiroDto, PagamentoDto } from '../../core/models/financeiro.
 import { dataLocalISO } from '../../core/utils/date.util';
 import { ModalidadeInitService } from '../../core/services/modalidade-init.service';
 import { ehProfessor } from '../../core/models/stored-user.model';
+import { FuncionarioService } from '../../core/services/funcionario.service';
+import { AcademiaService } from '../../core/services/academia.service';
 
 type FiltroPag = 'hoje' | 'semana' | 'mes';
 
@@ -30,6 +32,8 @@ export class DashboardComponent implements OnInit {
   private readonly planoService = inject(PlanoService);
   private readonly financeiroService = inject(FinanceiroService);
   private readonly modalidadeInitService = inject(ModalidadeInitService);
+  private readonly funcionarioService = inject(FuncionarioService);
+  private readonly academiaService = inject(AcademiaService);
 
   /** Como no app: Professor não vê financeiro nem os dados gerais da academia. */
   readonly perfilProfessor = ehProfessor(this.authService.currentUser());
@@ -45,6 +49,8 @@ export class DashboardComponent implements OnInit {
 
   readonly temModalidades = signal(false);
   readonly temPlanos = signal(false);
+  readonly temProfessores = signal(false);
+  readonly mostrarBoasVindas = signal(false);
   /** Mensagem não-técnica — nunca expõe `chave`/`motivo` internos da pendência. */
   readonly avisoModalidadesPendentes = signal(false);
   /** 'pendente'/'erro' — recuperável com um clique, diferente de pendente_revisao (que não se resolve só tentando de novo). */
@@ -108,6 +114,14 @@ export class DashboardComponent implements OnInit {
       feito: this.temPlanos(),
     },
     {
+      id: 'professor',
+      titulo: 'Convide um professor',
+      descricao: 'Cadastre quem vai dar aula — ou pule se por enquanto só você administra.',
+      link: '/app/funcionarios/novo',
+      linkLabel: 'Convidar professor',
+      feito: this.temProfessores(),
+    },
+    {
       id: 'turma',
       titulo: 'Monte uma turma',
       descricao: 'Agrupe alunos por modalidade, nível e horário.',
@@ -133,7 +147,18 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.atualizar();
-    if (!this.perfilProfessor) this.verificarStatusModalidades();
+    if (!this.perfilProfessor) {
+      this.verificarStatusModalidades();
+      this.academiaService.getCurrent().subscribe({
+        next: (res) => this.mostrarBoasVindas.set(res.dados?.onboardingBemVindoVisto === false),
+      });
+    }
+  }
+
+  /** Fecha o modal de boas-vindas e grava que já foi visto (não reabre em outro F5/dispositivo). */
+  fecharBoasVindas(): void {
+    this.mostrarBoasVindas.set(false);
+    this.academiaService.marcarBemVindoVisto().subscribe({ error: () => {} });
   }
 
   /** Rebusca tudo da tela — os dados não são em tempo real. */
@@ -148,6 +173,9 @@ export class DashboardComponent implements OnInit {
     });
     this.planoService.listar().subscribe({
       next: (res) => this.temPlanos.set((res.dados?.length ?? 0) > 0),
+    });
+    this.funcionarioService.getProfessores().subscribe({
+      next: (res) => this.temProfessores.set((res.dados?.length ?? 0) > 0),
     });
     this.financeiroService.getResumo(this.anoAtual, this.mesAtualNum).subscribe({
       next: (res) => this.resumoFin.set(res.dados ?? null),

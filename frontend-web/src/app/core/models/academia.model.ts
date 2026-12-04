@@ -28,6 +28,11 @@ export interface AcademiaDto {
   notifGraduacaoAtivo: boolean;
   notifGraduacaoPresencasMinimas: number;
   reconhecimentoFacialAtivo: boolean;
+
+  // Onboarding — não existe no app mobile (lá o modal é sempre reavaliado
+  // client-side, sem persistir), mas o web precisa persistir pra não
+  // reabrir toda vez que o Admin dá F5 no dashboard.
+  onboardingBemVindoVisto: boolean;
 }
 
 export interface UpdateAcademiaRequest {
@@ -57,4 +62,5 @@ export type UpdateAcademiaConfigRequest = Partial<{
   notifGraduacaoAtivo: boolean;
   notifGraduacaoPresencasMinimas: number;
   reconhecimentoFacialAtivo: boolean;
+  onboardingBemVindoVisto: boolean;
 }>;

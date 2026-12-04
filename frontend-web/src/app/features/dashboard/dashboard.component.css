@@ -240,12 +240,14 @@
 }
 
 /* Onboarding */
-.onboarding-card { background: var(--app-surface); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 20px; overflow: hidden; }
+.onboarding-card { background: var(--app-surface); border: 1px solid rgba(201,160,32,0.3); border-radius: 14px; margin-bottom: 20px; overflow: hidden; box-shadow: 0 4px 20px rgba(201,160,32,0.08); }
 .onboarding-header { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
-.onboarding-icon { width: 36px; height: 36px; border-radius: 10px; background: rgba(201,160,32,0.12); border: 1px solid rgba(201,160,32,0.25); display: flex; align-items: center; justify-content: center; color: #C9A020; flex-shrink: 0; }
+.onboarding-icon { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #C9A020, rgba(201,160,32,0.4)); display: flex; align-items: center; justify-content: center; color: #1a1206; flex-shrink: 0; }
 .onboarding-titulo { font-size: 14px; font-weight: 600; color: var(--fg); }
 .onboarding-subtitulo { font-size: 12px; color: var(--fg-3); margin-top: 2px; }
 .onboarding-progresso { margin-left: auto; font-size: 13px; font-weight: 700; color: #C9A020; background: rgba(201,160,32,0.1); border: 1px solid rgba(201,160,32,0.2); padding: 4px 12px; border-radius: 99px; white-space: nowrap; }
+.onboarding-barra { height: 4px; background: rgba(255,255,255,0.08); margin: 0 20px 14px; border-radius: 4px; overflow: hidden; }
+.onboarding-barra-fill { height: 100%; background: #C9A020; border-radius: 4px; transition: width 0.3s ease; }
 .onboarding-steps { display: flex; flex-direction: column; }
 .onboarding-step { display: flex; align-items: center; gap: 14px; padding: 13px 20px; border-bottom: 1px solid var(--line); transition: background 0.15s; }
 .onboarding-step:last-child { border-bottom: none; }
@@ -261,3 +263,35 @@
 .step-btn:hover { background: rgba(201,160,32,0.18); border-color: rgba(201,160,32,0.4); }
 .onboarding-step.bloqueado .step-btn { pointer-events: none; }
 @media (max-width: 600px) { .step-descricao { display: none; } .step-btn { font-size: 11px; padding: 5px 10px; } }
+
+/* Modal de boas-vindas — primeiro acesso de cada academia nova */
+.bv-overlay {
+  position: fixed; inset: 0; z-index: 9500;
+  background: rgba(0,0,0,0.6);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.bv-dialog {
+  width: 100%; max-width: 480px;
+  background: var(--app-surface, #181E29);
+  border: 1.5px solid #C9A020;
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+  padding: 28px 26px 24px;
+  text-align: center;
+  animation: bv-pop .18s ease;
+}
+@keyframes bv-pop {
+  from { opacity: 0; transform: scale(.97) translateY(6px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+.bv-icon { font-size: 40px; margin-bottom: 8px; }
+.bv-titulo { font-size: 19px; font-weight: 800; color: var(--fg); margin: 0 0 14px; }
+.bv-texto { font-size: 14px; line-height: 1.55; color: var(--fg-2, #94a3b8); margin: 0 0 12px; text-align: left; }
+.bv-btn {
+  width: 100%; height: 48px; margin-top: 10px;
+  border: none; border-radius: 12px;
+  background: #C9A020; color: #1a1206;
+  font-size: 14px; font-weight: 700; cursor: pointer;
+  transition: filter .12s;
+}
+.bv-btn:hover { filter: brightness(1.08); }

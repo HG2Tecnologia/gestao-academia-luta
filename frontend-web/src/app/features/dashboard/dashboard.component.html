@@ -53,6 +53,9 @@
         </div>
         <div class="onboarding-progresso">{{ passosFeitos() }}/{{ passos().length }}</div>
       </div>
+      <div class="onboarding-barra">
+        <div class="onboarding-barra-fill" [style.width.%]="(passosFeitos() / passos().length) * 100"></div>
+      </div>
       <div class="onboarding-steps">
         @for (passo of passos(); track passo.id; let i = $index) {
           <div class="onboarding-step" [class.feito]="passo.feito" [class.bloqueado]="!passo.feito && i > 0 && !passos()[i-1].feito">
@@ -291,3 +294,22 @@
     }
   }
 </div>
+
+@if (mostrarBoasVindas()) {
+  <div class="bv-overlay">
+    <div class="bv-dialog">
+      <div class="bv-icon">🥋</div>
+      <h2 class="bv-titulo">Bem-vindo(a) ao Sensei Manager, {{ primeiroNome }}!</h2>
+      <p class="bv-texto">
+        Você tem <strong>30 dias grátis</strong> com acesso completo ao plano <strong>Black Belt</strong> —
+        web e app liberados, sem restrição. Depois desse período, se não houver uma assinatura ativa,
+        o acesso (web e app) é bloqueado até a academia assinar um plano.
+      </p>
+      <p class="bv-texto">
+        Siga o checklist <strong>"Primeiros passos"</strong> aqui abaixo pra configurar sua academia. E se
+        tiver dúvida em qualquer tela, o botão de ajuda no canto da página tem o passo a passo completo.
+      </p>
+      <button class="bv-btn" (click)="fecharBoasVindas()">Vamos começar →</button>
+    </div>
+  </div>
+}
