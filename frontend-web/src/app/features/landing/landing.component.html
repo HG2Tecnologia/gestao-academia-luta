@@ -88,52 +88,48 @@
     </div>
   </div>
 
-  <!-- BENEFÍCIOS -->
-  <section id="recursos" class="section">
-    <div class="container">
+  <!-- BENEFÍCIOS (foto de fundo em toda a seção, igual à referência) -->
+  <section id="recursos" class="section benefits-bg-section">
+    <picture class="benefits-bg-photo" data-reveal>
+      <source srcset="images/academia-ambiente-mobile.webp" media="(max-width: 600px)">
+      <img src="images/academia-ambiente.webp" width="941" height="1672" loading="lazy" alt="Academia de artes marciais usando o Sensei Manager">
+    </picture>
+    <img src="images/logo_app.webp" width="320" height="320" loading="lazy" alt="" aria-hidden="true" class="benefits-bg-mark">
+    <div class="container benefits-bg-content">
       <div class="section-num">01 — Foco no que realmente importa</div>
-      <div class="benefits-split">
-        <div class="benefits-photo" data-reveal>
-          <picture>
-            <source srcset="images/academia-ambiente-mobile.webp" media="(max-width: 600px)">
-            <img src="images/academia-ambiente.webp" width="941" height="1672" loading="lazy" alt="Academia de artes marciais usando o Sensei Manager">
-          </picture>
-          <img src="images/logo_app.webp" width="256" height="256" loading="lazy" alt="" aria-hidden="true" class="benefits-photo-mark">
+      <div class="benefits-bg-head" data-reveal>
+        <h2 class="h-1">
+          Do controle dos alunos<br>
+          à <em style="font-style:normal;color:var(--accent)">evolução no tatame</em>.
+        </h2>
+        <p class="lead" style="margin-top:24px">
+          Uma plataforma completa para você gerenciar sua academia com praticidade, organização e segurança.
+        </p>
+      </div>
+      <div class="benefits-grid benefits-grid-row" data-reveal>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6l2-3h4l2 3"/><circle cx="12" cy="13" r="4"/></g></svg>
+          <div class="benefit-label">Chamada por foto</div>
         </div>
-        <div data-reveal>
-          <h2 class="h-1">
-            Do controle dos alunos<br>
-            à <em style="font-style:normal;color:var(--accent)">evolução no tatame</em>.
-          </h2>
-          <p class="lead" style="margin-top:24px">
-            Uma plataforma completa para você gerenciar sua academia com praticidade, organização e segurança.
-          </p>
-          <div class="benefits-grid">
-            <div class="benefit-card">
-              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6l2-3h4l2 3"/><circle cx="12" cy="13" r="4"/></g></svg>
-              <div class="benefit-label">Chamada por foto</div>
-            </div>
-            <div class="benefit-card">
-              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V12h4v8M10 20V8h4v12M16 20V4h4v16"/></g></svg>
-              <div class="benefit-label">Controle de frequência</div>
-            </div>
-            <div class="benefit-card">
-              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18v5H3zM10 13l-5 8 7-4 7 4-5-8M10 8l2 5 2-5"/></g></svg>
-              <div class="benefit-label">Graduações e faixas</div>
-            </div>
-            <div class="benefit-card">
-              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M6 15h4"/></g></svg>
-              <div class="benefit-label">Financeiro completo</div>
-            </div>
-            <div class="benefit-card">
-              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3"/><path d="M6 20v-3a6 6 0 0 1 12 0v3M4 5a3 3 0 0 0 0 6M20 5a3 3 0 0 1 0 6M2 19v-3a4 4 0 0 1 3-4M22 19v-3a4 4 0 0 0-3-4"/></g></svg>
-              <div class="benefit-label">Gestão de turmas</div>
-            </div>
-            <div class="benefit-card">
-              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l6-7 4 3 8-10M15 5h6v6"/></g></svg>
-              <div class="benefit-label">Alunos em risco de evasão</div>
-            </div>
-          </div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V12h4v8M10 20V8h4v12M16 20V4h4v16"/></g></svg>
+          <div class="benefit-label">Controle de frequência</div>
+        </div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18v5H3zM10 13l-5 8 7-4 7 4-5-8M10 8l2 5 2-5"/></g></svg>
+          <div class="benefit-label">Graduações e faixas</div>
+        </div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M6 15h4"/></g></svg>
+          <div class="benefit-label">Financeiro completo</div>
+        </div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3"/><path d="M6 20v-3a6 6 0 0 1 12 0v3M4 5a3 3 0 0 0 0 6M20 5a3 3 0 0 1 0 6M2 19v-3a4 4 0 0 1 3-4M22 19v-3a4 4 0 0 0-3-4"/></g></svg>
+          <div class="benefit-label">Gestão de turmas</div>
+        </div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l6-7 4 3 8-10M15 5h6v6"/></g></svg>
+          <div class="benefit-label">Alunos em risco de evasão</div>
         </div>
       </div>
     </div>
