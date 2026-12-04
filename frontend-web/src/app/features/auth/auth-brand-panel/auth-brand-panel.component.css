@@ -1,0 +1,8 @@
+@import '../auth-theme.css';
+
+/* O host vira "invisível" no layout — quem decide largura/visibilidade é o
+   .auth-photo-col interno (ver auth-theme.css), assim o flex pai (.auth-shell)
+   enxerga esse componente como se fosse o próprio div. */
+:host {
+  display: contents;
+}

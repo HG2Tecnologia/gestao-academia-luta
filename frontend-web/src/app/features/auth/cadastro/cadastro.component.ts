@@ -12,6 +12,7 @@ import { Router, RouterLink } from '@angular/router';
 import { FirebaseAuthService } from '../../../core/services/firebase-auth.service';
 import { AnalyticsService } from '../../../core/services/analytics.service';
 import { AttributionService } from '../../../core/services/attribution.service';
+import { AuthBrandPanelComponent } from '../auth-brand-panel/auth-brand-panel.component';
 
 function senhasIguaisValidator(group: AbstractControl): ValidationErrors | null {
   const senha = group.get('senha')?.value;
@@ -28,7 +29,7 @@ function telefoneComDddValidator(control: AbstractControl): ValidationErrors | n
 @Component({
   selector: 'app-cadastro',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, AuthBrandPanelComponent],
   templateUrl: './cadastro.component.html',
   styleUrls: ['./cadastro.component.css'],
 })
