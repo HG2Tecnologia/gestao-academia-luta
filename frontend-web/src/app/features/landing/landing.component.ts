@@ -26,22 +26,8 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly intervals: ReturnType<typeof setInterval>[] = [];
   private observer: IntersectionObserver | null = null;
 
-  readonly tick = signal(0);
   readonly billingPeriod = signal<'mensal' | 'trimestral' | 'anual'>('mensal');
   readonly menuAberto = signal(false);
-
-  readonly bars = computed(() => {
-    const seed = this.tick();
-    const base = [55, 62, 48, 70, 65, 78, 82, 75, 88, 92, 84, 95];
-    return base.map((b, i) => Math.max(20, Math.min(100, b + Math.sin((seed + i) * 0.7) * 6)));
-  });
-
-  readonly dashStats = computed(() => [
-    { label: 'Alunos ativos', val: String(247 + (this.tick() % 4)), delta: '+12%' },
-    { label: 'Turmas ativas', val: '14', delta: '+2' },
-    { label: 'Presenças hoje', val: String(38 + (this.tick() % 3)), delta: '+9%' },
-    { label: 'Sem turma', val: '7', delta: '−3' },
-  ]);
 
   readonly chatOpen = signal(false);
   readonly faqAberto = signal<number | null>(null);
@@ -119,64 +105,6 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     ];
   });
 
-  readonly problemas = [
-    {
-      num: '01',
-      title: 'Inadimplência fora de controle',
-      body: 'Você não sabe quem pagou, quem deve, e gasta a semana cobrando no WhatsApp.',
-      strike: 'Cobrança manual, toda semana',
-    },
-    {
-      num: '02',
-      title: 'Aluno some e ninguém percebe',
-      body: 'Frequência cai, ninguém liga, ele cancela sem avisar.',
-      strike: 'Nenhuma visão de quem sumiu',
-    },
-    {
-      num: '03',
-      title: 'Planilha que ninguém entende',
-      body: 'Cada professor anota num caderno, num celular, num papel. Você reza pra dar certo.',
-      strike: 'Horas perdidas toda segunda',
-    },
-    {
-      num: '04',
-      title: 'Sem visão financeira nenhuma',
-      body: 'Quanto entrou esse mês? Quanto está pendente? Quanto está atrasado? Ninguém sabe sem abrir uma planilha.',
-      strike: 'Decisões no escuro',
-    },
-  ];
-
-  readonly transforms = [
-    ['Planilha de Excel quebrando', 'Dashboard ao vivo no celular'],
-    ['Cobrar aluno por WhatsApp', 'Mensalidade gerada automaticamente'],
-    ['Aluno some sem você ver', 'Lista de quem está sem turma ou sumiu'],
-    ['Decidir no achômetro', 'Relatórios em tempo real'],
-    ['Aluno desmotivado', 'Ranking gamificado por faixa'],
-  ];
-
-  readonly passos = [
-    {
-      num: 'Passo 01',
-      title: 'Crie sua conta grátis',
-      body: 'Em 60 segundos. Não pedimos cartão. Só email e o nome da academia.',
-    },
-    {
-      num: 'Passo 02',
-      title: 'Importe seus alunos',
-      body: 'Mande sua planilha. Importamos pra você sem custo.',
-    },
-    {
-      num: 'Passo 03',
-      title: 'Configure suas mensalidades',
-      body: 'Defina o valor e o dia de vencimento por modalidade ou plano. O sistema gera a cobrança automaticamente todo mês.',
-    },
-    {
-      num: 'Passo 04',
-      title: 'Convide seus alunos',
-      body: 'Manda o link, eles baixam o app, veem o ranking e nunca mais te ligam pedindo recibo.',
-    },
-  ];
-
   readonly disciplinas = [
     'JIU-JITSU', 'MUAY THAI', 'BOXE', 'MMA',
     'KARATÊ', 'TAEKWONDO', 'WRESTLING', 'KICKBOXING', 'JUDÔ', 'CAPOEIRA',
@@ -201,7 +129,6 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     if (!this.isBrowser) return;
-    this.intervals.push(setInterval(() => this.tick.update((t) => t + 1), 1800));
 
     this.observer = new IntersectionObserver(
       (entries) =>
