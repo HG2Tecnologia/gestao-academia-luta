@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -36,6 +37,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   bool _temPlanos = false;
   bool _temProfessores = false;
   String? _logoBase64;
+  bool _boasVindasExibida = false;
 
   @override
   void initState() {
@@ -92,6 +94,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       final turmasList = (results[8] as List).cast<Map<String, dynamic>>();
       final academiaDados = results[9] as Map<String, dynamic>?;
       _logoBase64 = academiaDados?['logoUrl'] as String?;
+      final deveMostrarBoasVindas =
+          !_boasVindasExibida &&
+          academiaDados?['onboarding_bem_vindo_visto'] != true;
+      if (deveMostrarBoasVindas) _boasVindasExibida = true;
       final turmasAtivasCount = turmasList
           .where((t) => t['ativo'] == true)
           .length;
@@ -249,6 +255,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           _temProfessores = profs.isNotEmpty;
           _loading = false;
         });
+        if (deveMostrarBoasVindas) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _exibirBoasVindas();
+          });
+        }
       }
     } catch (e) {
       // ignore: avoid_print
@@ -261,6 +272,79 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           _erroMsg = e.toString();
         });
       }
+    }
+  }
+
+  Future<void> _exibirBoasVindas() async {
+    final l = context.l10n;
+    final nome = (_user?.nome ?? '').split(' ').first;
+    final academiaId = _user?.academiaId ?? '';
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: dialogContext.c.surfaceContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: dialogContext.c.primary.withValues(alpha: 0.4)),
+        ),
+        title: Row(
+          children: [
+            const Text('🥋', style: TextStyle(fontSize: 28)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l.dashWelcomeTitle(nome.isEmpty ? '' : nome),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: dialogContext.c.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l.dashWelcomeBody1,
+              style: TextStyle(fontSize: 13.5, height: 1.45, color: dialogContext.c.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              l.dashWelcomeBody2,
+              style: TextStyle(fontSize: 13.5, height: 1.45, color: dialogContext.c.onSurfaceVariant),
+            ),
+          ],
+        ),
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: dialogContext.c.primary,
+                foregroundColor: dialogContext.c.onPrimary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(
+                '${l.dashWelcomeCta} →',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (academiaId.isNotEmpty) {
+      unawaited(
+        firestoreService.updateAcademia(academiaId, {
+          'onboarding_bem_vindo_visto': true,
+        }),
+      );
     }
   }
 

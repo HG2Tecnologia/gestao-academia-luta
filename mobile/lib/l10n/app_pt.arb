@@ -78,6 +78,11 @@
   "dashStepClassDesc": "Agrupe alunos por modalidade e horário.",
   "dashStepFirstStudent": "Cadastre seu primeiro aluno",
   "dashStepFirstStudentDesc": "Adicione alunos e matricule nas turmas.",
+  "dashWelcomeTitle": "Bem-vindo(a) ao Sensei Manager, {nome}!",
+  "@dashWelcomeTitle": { "placeholders": { "nome": {} } },
+  "dashWelcomeBody1": "Você tem 30 dias grátis com acesso completo ao plano Black Belt — web e app liberados, sem restrição. Depois desse período, se não houver uma assinatura ativa, o acesso (web e app) é bloqueado até a academia assinar um plano.",
+  "dashWelcomeBody2": "Siga o checklist \"Primeiros passos\" aqui abaixo pra configurar sua academia.",
+  "dashWelcomeCta": "Vamos começar",
   "dashAttendanceWatch": "Risco de evasão",
   "dashWatchRedSubtitle": "{count, plural, =0{{count} alunos sem treinar há 7+ dias} one{{count} aluno sem treinar há 7+ dias} other{{count} alunos sem treinar há 7+ dias}}",
   "@dashWatchRedSubtitle": {

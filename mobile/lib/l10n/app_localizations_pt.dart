@@ -195,6 +195,22 @@ class AppLocalizationsPt extends AppLocalizations {
       'Adicione alunos e matricule nas turmas.';
 
   @override
+  String dashWelcomeTitle(Object nome) {
+    return 'Bem-vindo(a) ao Sensei Manager, $nome!';
+  }
+
+  @override
+  String get dashWelcomeBody1 =>
+      'Você tem 30 dias grátis com acesso completo ao plano Black Belt — web e app liberados, sem restrição. Depois desse período, se não houver uma assinatura ativa, o acesso (web e app) é bloqueado até a academia assinar um plano.';
+
+  @override
+  String get dashWelcomeBody2 =>
+      'Siga o checklist \"Primeiros passos\" aqui abaixo pra configurar sua academia.';
+
+  @override
+  String get dashWelcomeCta => 'Vamos começar';
+
+  @override
   String get dashAttendanceWatch => 'Risco de evasão';
 
   @override
