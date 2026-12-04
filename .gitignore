@@ -27,3 +27,6 @@ firestore-debug.log
 
 # macOS
 .DS_Store
+
+# Relatórios de clientes (dados pessoais dos donos)
+scripts/relatorios/saida/

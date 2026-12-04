@@ -105,13 +105,15 @@ service cloud.firestore {
     // `academia_parceira` também entra aqui: é quem decide (via trigger em
     // parceria-functions.js) se a academia ganha Pro de cortesia por
     // parceria comercial — é controle nosso (HG2), não do Admin da academia.
+    // `criado_em` entra porque o prazo de teste conta a partir dele.
     function camposPlanoProtegidos() {
       return ['plano_tipo', 'plano_expiracao', 'plano_produto_id',
               'plano_plataforma', 'plano_ambiente', 'plano_assinado_em',
               'plano_transaction_id', 'plano_original_transaction_id',
               'cupom_base_plan_android', 'turmas_ativas_contagem',
               'alunos_ativos_contagem', 'funcionarios_contagem',
-              'academia_parceira'];
+              'academia_parceira', 'acesso_liberado', 'acesso_motivo',
+              'criado_em'];
     }
 
     // Dados da academia — qualquer membro pode ler; escrita restrita por role

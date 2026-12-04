@@ -9841,6 +9841,54 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Obrigado pelo feedback!'**
   String get reviewFeedbackThanks;
+
+  /// No description provided for @abStaffTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Assine para continuar'**
+  String get abStaffTitle;
+
+  /// No description provided for @abStaffBody.
+  ///
+  /// In pt, this message translates to:
+  /// **'Assine o Sensei PRO para voltar a usar o app. Os dados da academia estão guardados.'**
+  String get abStaffBody;
+
+  /// No description provided for @abStudentTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Acesso suspenso'**
+  String get abStudentTitle;
+
+  /// No description provided for @abStudentBody.
+  ///
+  /// In pt, this message translates to:
+  /// **'O acesso da sua academia ao app está suspenso. Fale com a sua academia.'**
+  String get abStudentBody;
+
+  /// No description provided for @abSeePlans.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver planos'**
+  String get abSeePlans;
+
+  /// No description provided for @abCheckAgain.
+  ///
+  /// In pt, this message translates to:
+  /// **'Já regularizou? Verificar novamente'**
+  String get abCheckAgain;
+
+  /// No description provided for @abStillBlocked.
+  ///
+  /// In pt, this message translates to:
+  /// **'O acesso ainda está suspenso.'**
+  String get abStillBlocked;
+
+  /// No description provided for @abSupport.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falar com o suporte'**
+  String get abSupport;
 }
 
 class _AppLocalizationsDelegate

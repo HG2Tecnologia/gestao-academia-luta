@@ -39,6 +39,10 @@ exports.manterContagemTurmasAtivas = planLimitsFunctions.manterContagemTurmasAti
 exports.manterContagemAlunosAtivos = planLimitsFunctions.manterContagemAlunosAtivos;
 exports.manterContagemFuncionarios = planLimitsFunctions.manterContagemFuncionarios;
 
+const acessoFunctions = require("./acesso-functions");
+exports.atualizarAcessoDaAcademia = acessoFunctions.atualizarAcessoDaAcademia;
+exports.recalcularAcessos = acessoFunctions.recalcularAcessos;
+
 const parceriaFunctions = require("./parceria-functions");
 exports.aplicarCortesiaDeParceria = parceriaFunctions.aplicarCortesiaDeParceria;
 

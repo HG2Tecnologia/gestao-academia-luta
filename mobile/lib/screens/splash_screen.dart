@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../core/acesso_service.dart';
 import '../core/auth_storage.dart';
 import '../core/constants.dart';
 import '../core/firestore_service.dart';
@@ -189,7 +190,10 @@ class _SplashScreenState extends State<SplashScreen>
     }
     if (user != null && (user.perfil == 'Admin' || user.perfil == 'Secretaria')) {
       await PlanService.instance.load();
-      if (mounted && PlanService.instance.showAds) {
+      // Quem está bloqueado vai direto para a tela de bloqueio, sem a oferta
+      // que dá para fechar.
+      final bloqueado = await AcessoService.instance.bloqueado();
+      if (mounted && !bloqueado && PlanService.instance.showAds) {
         await mostrarPaywall(context);
       }
     }

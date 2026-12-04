@@ -2230,5 +2230,13 @@
   "reviewFeedbackSubtitle": "Tell us what's not working. Your message goes straight to our team.",
   "reviewFeedbackHint": "Write your suggestion or problem here",
   "reviewFeedbackSend": "Send",
-  "reviewFeedbackThanks": "Thanks for your feedback!"
+  "reviewFeedbackThanks": "Thanks for your feedback!",
+  "abStaffTitle": "Subscribe to continue",
+  "abStaffBody": "Subscribe to Sensei PRO to use the app again. Your gym data is safe.",
+  "abStudentTitle": "Access suspended",
+  "abStudentBody": "Your gym's access to the app is suspended. Please contact your gym.",
+  "abSeePlans": "See plans",
+  "abCheckAgain": "Already sorted? Check again",
+  "abStillBlocked": "Access is still suspended.",
+  "abSupport": "Contact support"
 }
