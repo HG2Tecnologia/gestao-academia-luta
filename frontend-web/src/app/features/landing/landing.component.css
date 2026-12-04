@@ -597,13 +597,14 @@
   transform: translateY(0);
 }
 
-/* ── Chamada por foto + modalidades (seção combinada, igual à referência) ── */
+/* ── Chamada por foto ── */
 .combo-split {
   display: grid;
   grid-template-columns: 0.85fr 1fr 1fr;
   gap: 56px;
   align-items: center;
 }
+.combo-split-2 { grid-template-columns: 0.85fr 1fr; max-width: 920px; margin: 0 auto; }
 @media (max-width: 1024px) { .combo-split { grid-template-columns: 1fr; gap: 48px; } }
 .combo-phone .phone { position: relative; margin: 0 auto; }
 .combo-modalities .modalities-grid-icons { max-width: none; }
