@@ -9,6 +9,7 @@
       <div class="nav-links">
         <a href="#recursos">Funcionalidades</a>
         <a href="#precos">Planos</a>
+        <a href="#depoimentos" title="Em breve — aguardando depoimentos reais de academias clientes">Depoimentos</a>
         <a href="javascript:void(0)" (click)="toggleChat()">FAQ</a>
       </div>
       <div class="nav-actions">
@@ -48,22 +49,25 @@
 
       <!-- Dashboard + celular sobrepostos (laptop + phone, composição do kit v2) -->
       <div class="hero-mockup-wrap" data-reveal>
-        <div class="dash">
-          <div class="dash-chrome">
-            <div class="dash-dots"><span></span><span></span><span></span></div>
-            <div class="dash-url">app.senseimanager.com.br</div>
-            <div style="width: 56px"></div>
+        <div class="laptop">
+          <div class="dash">
+            <div class="dash-chrome">
+              <div class="dash-dots"><span></span><span></span><span></span></div>
+              <div class="dash-url">app.senseimanager.com.br</div>
+              <div style="width: 56px"></div>
+            </div>
+            <div class="dash-body dash-body-screenshot">
+              <img
+                src="images/dashboard-screenshot-real.webp"
+                width="1600"
+                height="774"
+                loading="lazy"
+                alt="Dashboard real do Sensei Manager, com conta de demonstração"
+                style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top"
+              >
+            </div>
           </div>
-          <div class="dash-body dash-body-screenshot">
-            <img
-              src="images/dashboard-screenshot-real.webp"
-              width="1600"
-              height="774"
-              loading="lazy"
-              alt="Dashboard real do Sensei Manager, com conta de demonstração"
-              style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top"
-            >
-          </div>
+          <div class="laptop-base"><div class="laptop-notch"></div></div>
         </div>
         <div class="phone hero-phone">
           <div class="phone-notch"></div>
@@ -94,6 +98,7 @@
             <source srcset="images/academia-ambiente-mobile.webp" media="(max-width: 600px)">
             <img src="images/academia-ambiente.webp" width="941" height="1672" loading="lazy" alt="Academia de artes marciais usando o Sensei Manager">
           </picture>
+          <img src="images/logo_app.webp" width="256" height="256" loading="lazy" alt="" aria-hidden="true" class="benefits-photo-mark">
         </div>
         <div data-reveal>
           <h2 class="h-1">
