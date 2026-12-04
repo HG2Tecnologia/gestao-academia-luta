@@ -39,8 +39,8 @@
         </div>
       </div>
 
-      <!-- Dashboard Mockup -->
-      <div data-reveal>
+      <!-- Dashboard + celular sobrepostos (laptop + phone, composição do kit v2) -->
+      <div class="hero-mockup-wrap" data-reveal>
         <div class="dash">
           <div class="dash-chrome">
             <div class="dash-dots"><span></span><span></span><span></span></div>
@@ -132,6 +132,12 @@
             </main>
           </div>
         </div>
+        <div class="phone hero-phone">
+          <div class="phone-notch"></div>
+          <div class="phone-screen" style="overflow:hidden">
+            <img src="images/app-chamada-foto.webp" width="640" height="1391" loading="lazy" alt="Chamada por foto no app" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top">
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -145,10 +151,60 @@
     </div>
   </div>
 
+  <!-- BENEFÍCIOS -->
+  <section class="section">
+    <div class="container">
+      <div class="section-num">01 — Foco no que realmente importa</div>
+      <div class="benefits-split">
+        <div class="benefits-photo" data-reveal>
+          <picture>
+            <source srcset="images/academia-ambiente-mobile.webp" media="(max-width: 600px)">
+            <img src="images/academia-ambiente.webp" width="941" height="1672" loading="lazy" alt="Academia de artes marciais usando o Sensei Manager">
+          </picture>
+        </div>
+        <div data-reveal>
+          <h2 class="h-1">
+            Do controle dos alunos<br>
+            à <em style="font-style:normal;color:var(--accent)">evolução no tatame</em>.
+          </h2>
+          <p class="lead" style="margin-top:24px">
+            Uma plataforma completa para você gerenciar sua academia com praticidade, organização e segurança.
+          </p>
+          <div class="benefits-grid">
+            <div class="benefit-card">
+              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6l2-3h4l2 3"/><circle cx="12" cy="13" r="4"/></g></svg>
+              <div class="benefit-label">Chamada por foto</div>
+            </div>
+            <div class="benefit-card">
+              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V12h4v8M10 20V8h4v12M16 20V4h4v16"/></g></svg>
+              <div class="benefit-label">Controle de frequência</div>
+            </div>
+            <div class="benefit-card">
+              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18v5H3zM10 13l-5 8 7-4 7 4-5-8M10 8l2 5 2-5"/></g></svg>
+              <div class="benefit-label">Graduações e faixas</div>
+            </div>
+            <div class="benefit-card">
+              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M6 15h4"/></g></svg>
+              <div class="benefit-label">Financeiro completo</div>
+            </div>
+            <div class="benefit-card">
+              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3"/><path d="M6 20v-3a6 6 0 0 1 12 0v3M4 5a3 3 0 0 0 0 6M20 5a3 3 0 0 1 0 6M2 19v-3a4 4 0 0 1 3-4M22 19v-3a4 4 0 0 0-3-4"/></g></svg>
+              <div class="benefit-label">Gestão de turmas</div>
+            </div>
+            <div class="benefit-card">
+              <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l6-7 4 3 8-10M15 5h6v6"/></g></svg>
+              <div class="benefit-label">Alunos em risco de evasão</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- PROBLEM -->
   <section id="problema" class="section">
     <div class="container">
-      <div class="section-num">01 — O Problema</div>
+      <div class="section-num">02 — O Problema</div>
       <div class="two-col-head">
         <h2 class="h-1" data-reveal>
           Você abriu uma academia<br>
@@ -175,7 +231,7 @@
   <!-- RECURSOS (solução + recursos + sistema por dentro, tudo numa seção só) -->
   <section id="recursos" class="section">
     <div class="container">
-      <div class="section-num">02 — Recursos</div>
+      <div class="section-num">03 — Recursos</div>
       <div class="two-col-head">
         <h2 class="h-1" data-reveal>
           Um sistema que <em style="font-style:normal;color:var(--accent)">cuida</em> da academia<br>
@@ -289,7 +345,7 @@
   <!-- MOBILE APP -->
   <section id="app" class="section">
     <div class="container">
-      <div class="section-num">03 — App para Alunos e Equipe</div>
+      <div class="section-num">04 — App para Alunos e Equipe</div>
       <div class="app-split">
 
         <!-- Phones mockup -->
@@ -415,7 +471,7 @@
   <!-- CHAMADA POR FOTO -->
   <section class="section">
     <div class="container">
-      <div class="section-num">04 — Chamada por foto</div>
+      <div class="section-num">05 — Chamada por foto</div>
       <div class="app-split">
         <div class="app-text" data-reveal>
           <h2 class="h-1">
@@ -464,7 +520,7 @@
   <!-- MODALIDADES -->
   <section class="section modalities-section">
     <div class="container">
-      <div class="section-num">05 — Modalidades</div>
+      <div class="section-num">06 — Modalidades</div>
       <h2 class="h-1" data-reveal style="max-width: 22ch">
         Uma plataforma.<br>
         <em style="font-style:normal;color:var(--accent)">Todas as artes.</em>
@@ -472,29 +528,36 @@
       <p class="lead" data-reveal style="max-width: 52ch; margin-top: 32px; margin-bottom: 48px">
         Do tatame ao ringue, o Sensei Manager foi construído para gerenciar qualquer arte marcial — com graduações, turmas e métricas específicas para cada modalidade.
       </p>
-      <div class="modalities-grid" data-reveal>
-        <div class="modality-card">
-          <img src="images/jiu-jitsu.webp" width="640" height="640" loading="lazy" alt="Jiu-Jitsu" class="modality-img">
-          <div class="modality-label">Jiu-Jitsu</div>
+      <div class="modalities-grid modalities-grid-icons" data-reveal>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l4 5 4-5 6 5-4 5-2-2v10H8V11l-2 2-4-5zM8 3l8 11M16 3l-8 11M8 15h8"/></g></svg>
+          <div class="benefit-label">Jiu-Jitsu</div>
         </div>
-        <div class="modality-card">
-          <img src="images/karate.webp" width="640" height="640" loading="lazy" alt="Karatê" class="modality-img">
-          <div class="modality-label">Karatê</div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l4 5 4-5 6 5-4 5-2-2v10H8V11l-2 2-4-5zM8 3l8 11M16 3l-8 11M8 15h8"/></g></svg>
+          <div class="benefit-label">Judô</div>
         </div>
-        <div class="modality-card">
-          <img src="images/muay_thai.webp" width="640" height="640" loading="lazy" alt="Muay Thai" class="modality-img">
-          <div class="modality-label">Muay Thai</div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l4 5 4-5 6 5-4 5-2-2v10H8V11l-2 2-4-5zM8 3l8 11M16 3l-8 11M8 15h8"/></g></svg>
+          <div class="benefit-label">Karatê</div>
         </div>
-        <div class="modality-card">
-          <img src="images/judo.webp" width="640" height="640" loading="lazy" alt="Judô" class="modality-img">
-          <div class="modality-label">Judô</div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-5L3 9q-1-5 4-5h4q4 0 4 4v3l3-2q4-1 3 3l-5 8zM5 16h11"/></g></svg>
+          <div class="benefit-label">Muay Thai</div>
+        </div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l4 5 4-5 6 5-4 5-2-2v10H8V11l-2 2-4-5zM8 3l8 11M16 3l-8 11M8 15h8"/></g></svg>
+          <div class="benefit-label">Taekwondo</div>
+        </div>
+        <div class="benefit-card">
+          <svg class="benefit-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></g></svg>
+          <div class="benefit-label">+ outras modalidades</div>
         </div>
       </div>
       <div class="modalities-more" data-reveal>
         <span class="modalities-more-label">e muito mais —</span>
         <span class="modality-tag">MMA</span>
         <span class="modality-tag">Boxing</span>
-        <span class="modality-tag">Taekwondo</span>
         <span class="modality-tag">Luta Livre</span>
         <span class="modality-tag">Capoeira</span>
         <span class="modality-tag">Kung Fu</span>
@@ -508,7 +571,7 @@
   <!-- HOW IT WORKS -->
   <section id="como-funciona" class="section">
     <div class="container">
-      <div class="section-num">06 — Como funciona</div>
+      <div class="section-num">07 — Como funciona</div>
       <h2 class="h-1" data-reveal style="max-width: 18ch">
         Você está rodando<br>em <em style="font-style:normal;color:var(--accent)">menos de 24 horas</em>.
       </h2>
@@ -528,9 +591,9 @@
   </section>
 
   <!-- PRICING -->
-  <section id="precos" class="section">
+  <section id="precos" class="section pricing-light">
     <div class="container">
-      <div class="section-num">07 — Planos</div>
+      <div class="section-num">08 — Planos</div>
       <div style="text-align: center; max-width: 720px; margin: 0 auto">
         <h2 class="h-1" data-reveal>
           30 dias grátis, tudo liberado.<br>
@@ -554,7 +617,17 @@
         </div>
       </div>
 
-      <div class="pricing-plans-2-equal" data-reveal>
+      <div class="pricing-plans-2-equal pricing-plans-3-equal" data-reveal>
+
+        <!-- TESTE GRÁTIS (destaque visual, não é um tier pago nem permanente) -->
+        <div class="plan-trial-card">
+          <div class="plan-badge-label free">Comece aqui</div>
+          <div class="plan-name">Teste grátis</div>
+          <div class="plan-desc">30 dias com o Black Belt completo liberado — app e sistema web, sem limites.</div>
+          <div class="plan-price-row">30 dias</div>
+          <div class="plan-desc">Sem cartão de crédito. Ao final, assine um plano ou perca o acesso — não existe plano gratuito permanente.</div>
+          <a routerLink="/cadastro" class="plan-cta-primary" style="justify-content:center">Começar agora</a>
+        </div>
 
         <!-- PLANOS PAGOS -->
         @for (plano of planosPagos(); track plano.chave) {
