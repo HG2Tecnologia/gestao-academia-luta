@@ -508,6 +508,17 @@
   transform: translateY(0);
 }
 
+/* ── Chamada por foto + modalidades (seção combinada, igual à referência) ── */
+.combo-split {
+  display: grid;
+  grid-template-columns: 0.85fr 1fr 1fr;
+  gap: 56px;
+  align-items: center;
+}
+@media (max-width: 1024px) { .combo-split { grid-template-columns: 1fr; gap: 48px; } }
+.combo-phone .phone { position: relative; margin: 0 auto; }
+.combo-modalities .modalities-grid-icons { max-width: none; }
+
 /* ── App section ── */
 .app-split {
   display: grid;
