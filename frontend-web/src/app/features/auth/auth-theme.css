@@ -65,6 +65,7 @@
   flex-direction: column;
   width: 100%;
   padding: 48px 48px 56px;
+  text-align: left;
 }
 .auth-photo-col--right .auth-photo-content { justify-content: flex-end; }
 
