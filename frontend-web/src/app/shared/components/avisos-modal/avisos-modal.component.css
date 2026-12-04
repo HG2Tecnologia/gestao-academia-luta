@@ -1,0 +1,103 @@
+.am-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.am-dialog {
+  width: 100%;
+  max-width: 460px;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-surface, #1a1a1a);
+  border: 1.5px solid var(--app-primary, #D4AF37);
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  animation: am-pop .18s ease;
+}
+@keyframes am-pop {
+  from { opacity: 0; transform: scale(.97) translateY(6px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.am-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 20px 12px;
+}
+.am-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.am-header-text { flex: 1; min-width: 0; }
+.am-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.am-titulo {
+  margin-top: 4px;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--app-text-1, #f1f5f9);
+}
+.am-passo {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--app-text-2, #94a3b8);
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.am-body {
+  padding: 0 20px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--app-text-2, #94a3b8);
+  overflow-y: auto;
+  white-space: pre-line;
+}
+
+.am-footer {
+  display: flex;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+.am-btn {
+  flex: 1;
+  height: 48px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter .12s, background .12s;
+}
+.am-btn-outline {
+  background: none;
+  border: 1px solid var(--app-border, #2a2a2a);
+  color: var(--app-text-1, #f1f5f9);
+}
+.am-btn-outline:hover { background: var(--app-border-light, #222); }
+.am-btn-primary {
+  border: none;
+  background: var(--app-primary, #D4AF37);
+  color: #1a1206;
+}
+.am-btn-primary:hover { filter: brightness(1.08); }

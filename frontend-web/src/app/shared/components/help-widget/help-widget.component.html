@@ -15,20 +15,59 @@
       </div>
 
       <div class="hw-body">
-        <div class="hw-search-hint">Perguntas frequentes</div>
-        <div class="hw-faq-list">
-          @for (item of faqs; track $index) {
-            <div class="hw-faq-item" [class.hw-faq-open]="faqAberto() === $index">
-              <button class="hw-faq-q" (click)="toggleFaq($index)">
-                <span>{{ item.q }}</span>
-                <svg class="hw-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
-              </button>
-              @if (faqAberto() === $index) {
-                <div class="hw-faq-a">{{ item.a }}</div>
+        <div class="hw-search-wrap">
+          <input
+            type="text"
+            class="hw-search"
+            placeholder="Buscar (ex.: aluno, financeiro...)"
+            [ngModel]="busca()"
+            (ngModelChange)="busca.set($event)"
+          />
+        </div>
+
+        @if (carregando()) {
+          <div class="hw-empty">Carregando...</div>
+        } @else if (categoriasFiltradas.length === 0) {
+          <div class="hw-empty">
+            {{ busca() ? 'Nada encontrado para "' + busca() + '".' : 'Nenhum conteúdo de ajuda cadastrado ainda.' }}
+          </div>
+        } @else {
+          @for (cat of categoriasFiltradas; track cat.titulo) {
+            <div class="hw-search-hint">{{ cat.titulo }}</div>
+            <div class="hw-faq-list">
+              @for (item of cat.itens; track item.id) {
+                <div class="hw-faq-item" [class.hw-faq-open]="faqAberto() === item.id">
+                  <button class="hw-faq-q" (click)="toggleFaq(item.id)">
+                    <span>{{ item.pergunta }}</span>
+                    <svg class="hw-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+                  </button>
+                  @if (faqAberto() === item.id) {
+                    <div class="hw-faq-a">
+                      @if (item.texto) {
+                        <div>{{ item.texto }}</div>
+                      }
+                      @if (item.videoUrl) {
+                        <a class="hw-video" [href]="item.videoUrl" target="_blank" rel="noopener">
+                          @if (youtubeThumb(item.videoUrl); as thumb) {
+                            <img [src]="thumb" alt="" />
+                          }
+                          <span class="hw-video-play">▶</span>
+                        </a>
+                      }
+                      @if (item.botoes.length > 0) {
+                        <div class="hw-botoes">
+                          @for (b of item.botoes; track b.url) {
+                            <a class="hw-botao" [href]="b.url" target="_blank" rel="noopener">{{ b.label }}</a>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
               }
             </div>
           }
-        </div>
+        }
       </div>
 
       <div class="hw-footer">

@@ -34,6 +34,12 @@ const trocaSenhaGuard: CanActivateFn = async (route, state): Promise<boolean | U
   return (await runInInjectionContext(injector, () => m.trocaSenhaGuard(route, state))) as boolean | UrlTree;
 };
 
+const acessoWebGuard: CanActivateFn = async (): Promise<boolean | UrlTree> => {
+  const injector = inject(Injector);
+  const m = await import('./core/guards/acesso-web.guard');
+  return await runInInjectionContext(injector, () => m.acessoWebGuard());
+};
+
 function permissaoGuard(chave: string | { perfis: string[] }): CanActivateFn {
   return async (route, state): Promise<boolean | UrlTree> => {
     const injector = inject(Injector);
@@ -47,10 +53,10 @@ export const routes: Routes = [
     path: '',
     loadComponent: () =>
       import('./features/landing/landing.component').then((m) => m.LandingComponent),
-    title: 'Sensei Manager | Acesse sua conta ou cadastre sua academia',
+    title: 'Sensei Manager | Sistema de Gestão para Academias de Luta e Artes Marciais',
     data: {
       description:
-        'Acesse o Sensei Manager CRM ou cadastre sua academia. Gerencie sua operação pelo computador com integração ao aplicativo mobile.',
+        'Sistema completo para academias de Jiu-Jitsu, Muay Thai, Judô e outras artes marciais: mensalidade automática, ranking gamificado e app para alunos e professores. Teste 30 dias grátis.',
       robots: 'index, follow',
     },
   },
@@ -88,10 +94,20 @@ export const routes: Routes = [
     data: { robots: 'noindex, nofollow' },
   },
   {
+    path: 'assinatura',
+    loadComponent: () =>
+      import('./features/assinatura/assinatura.component').then((m) => m.AssinaturaComponent),
+    canActivate: [authGuard],
+    title: 'Assinatura — Sensei Manager',
+    data: { robots: 'noindex, nofollow' },
+  },
+  {
     path: 'app',
     loadComponent: () =>
       import('./shared/layout/shell/shell.component').then((m) => m.ShellComponent),
-    canActivate: [authGuard],
+    canActivate: [authGuard, acessoWebGuard],
+    // Reavalia também ao navegar dentro do sistema (a leitura fica em cache).
+    canActivateChild: [acessoWebGuard],
     data: { robots: 'noindex, nofollow' },
     children: [
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
@@ -155,12 +171,8 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/configuracoes/configuracoes.routes').then((m) => m.configuracoesRoutes),
       },
-      {
-        path: 'catraca',
-        canActivate: [permissaoGuard({ perfis: ['Admin'] })],
-        loadChildren: () =>
-          import('./features/catraca/catraca.routes').then((m) => m.catracaRoutes),
-      },
+      // Catraca oculta: integração com leitor físico (Toletus) ainda não foi
+      // validada com hardware real — rota desativada até então.
       {
         path: 'planos',
         canActivate: [permissaoGuard({ perfis: ['Admin', 'Secretaria'] })],

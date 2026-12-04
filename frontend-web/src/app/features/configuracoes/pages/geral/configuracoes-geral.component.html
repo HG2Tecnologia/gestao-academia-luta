@@ -105,14 +105,296 @@
           <p class="config-card-sub">Logo e cores da academia</p>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:20px;">
-        <div class="logo-placeholder">{{ iniciais(academia()?.nome ?? 'A') }}</div>
+      @if (erroLogo()) { <div class="alert-error" style="margin-bottom:12px;">{{ erroLogo() }}</div> }
+      <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+        @if (academia()?.logoUrl) {
+          <img [src]="academia()!.logoUrl" alt="Logo" class="logo-placeholder" style="object-fit:cover;" />
+        } @else {
+          <div class="logo-placeholder">{{ iniciais(academia()?.nome ?? 'A') }}</div>
+        }
         <div>
-          <p style="font-size:13px;color:var(--app-text-2);margin:0 0 4px;">Logo da academia</p>
-          <p style="font-size:12px;color:var(--app-text-2);margin:0;">
-            Upload de imagem disponível em breve. O logo aparecerá no app e nos relatórios.
-          </p>
+          <p style="font-size:13px;color:var(--app-text-2);margin:0 0 4px;">Aparece no app e nos relatórios.</p>
+          <div style="display:flex;gap:8px;">
+            <label class="btn-secondary" style="cursor:pointer;">
+              {{ salvandoLogo() ? 'Enviando...' : (academia()?.logoUrl ? 'Trocar imagem' : 'Escolher imagem') }}
+              <input type="file" accept="image/*" style="display:none;" [disabled]="salvandoLogo()"
+                (change)="selecionarLogo($any($event.target))" />
+            </label>
+            @if (academia()?.logoUrl) {
+              <button type="button" class="btn-secondary" style="color:#ef4444;border-color:rgba(239,68,68,0.4);" [disabled]="salvandoLogo()" (click)="removerLogo()">Remover</button>
+            }
+          </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Comunicação -->
+    <div class="config-card">
+      <div class="config-card-header">
+        <div class="config-icon">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="config-card-title">Comunicação</h2>
+          <p class="config-card-sub">Mensagem para alunos em risco de evasão (WhatsApp)</p>
+        </div>
+      </div>
+      @if (msgSalva()) { <div class="alert-success" style="margin-bottom:12px;">✓ Mensagem salva.</div> }
+      <textarea class="form-input" rows="3" [ngModel]="mensagemEvasao()" (ngModelChange)="mensagemEvasao.set($event)"
+        placeholder="Oi {{ '{' }}nome{{ '}' }}! Sentimos sua falta — faz {{ '{' }}dias{{ '}' }} dias sem treino...">
+      </textarea>
+      <p style="font-size:11px;color:var(--app-text-2);margin:6px 0 0;">Use <code>{{ '{nome}' }}</code> e <code>{{ '{dias}' }}</code>. Deixe em branco para usar a mensagem padrão do sistema.</p>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+        <button type="button" class="btn-primary" [disabled]="salvandoMsg()" (click)="salvarMensagemEvasao()">
+          {{ salvandoMsg() ? 'Salvando...' : 'Salvar mensagem' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Financeiro -->
+    <div class="config-card">
+      <div class="config-card-header">
+        <div class="config-icon">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="config-card-title">Financeiro</h2>
+          <p class="config-card-sub">Taxa de atraso em cobranças vencidas</p>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <p class="toggle-label">Cobrar taxa em cobranças vencidas</p>
+          <p class="toggle-sub">Valor extra exibido em cobranças vencidas</p>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" [checked]="academia()?.taxaAtrasoAtiva" [disabled]="salvandoToggle() === 'taxaAtrasoAtiva'"
+            (change)="toggle('taxaAtrasoAtiva', academia()!.taxaAtrasoAtiva)" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      @if (academia()?.taxaAtrasoAtiva) {
+        @if (taxaSalva()) { <div class="alert-success" style="margin:10px 0;">✓ Taxa de atraso salva.</div> }
+        <div class="form-row" style="margin-top:12px;">
+          <div class="form-group">
+            <label class="form-label">Tipo</label>
+            <select class="form-input" [ngModel]="taxaAtrasoTipo()" (ngModelChange)="taxaAtrasoTipo.set(+$event)">
+              <option [ngValue]="0">Percentual sobre o valor</option>
+              <option [ngValue]="1">Valor fixo (R$)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">{{ taxaAtrasoTipo() === 0 ? 'Percentual (%)' : 'Valor fixo (R$)' }}</label>
+            <input type="number" min="0" step="0.01" class="form-input" [ngModel]="taxaAtrasoValor()" (ngModelChange)="taxaAtrasoValor.set(+$event)" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="button" class="btn-primary" [disabled]="salvandoTaxa()" (click)="salvarTaxaAtraso()">
+            {{ salvandoTaxa() ? 'Salvando...' : 'Salvar taxa' }}
+          </button>
+        </div>
+      }
+    </div>
+
+    <!-- Check-in -->
+    <div class="config-card">
+      <div class="config-card-header">
+        <div class="config-icon">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="config-card-title">Check-in</h2>
+          <p class="config-card-sub">Regras de bloqueio e janela de check-in manual</p>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <p class="toggle-label">Bloquear check-in por mensalidade vencida</p>
+          <p class="toggle-sub">Impede check-in de alunos com pagamento vencido</p>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" [checked]="academia()?.bloqueioCheckinAtivo" [disabled]="salvandoToggle() === 'bloqueioCheckinAtivo'"
+            (change)="toggle('bloqueioCheckinAtivo', academia()!.bloqueioCheckinAtivo)" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      @if (academia()?.bloqueioCheckinAtivo) {
+        @if (carenciaSalva()) { <div class="alert-success" style="margin:10px 0;">✓ Carência atualizada.</div> }
+        <div class="form-row" style="margin-top:12px;align-items:flex-end;">
+          <div class="form-group">
+            <label class="form-label">Dias de carência</label>
+            <input type="number" min="0" class="form-input" style="max-width:120px;" [ngModel]="carenciaDias()" (ngModelChange)="carenciaDias.set(+$event)" />
+          </div>
+          <button type="button" class="btn-primary" [disabled]="salvandoCarencia()" (click)="salvarCarencia()">
+            {{ salvandoCarencia() ? 'Salvando...' : 'Salvar' }}
+          </button>
+        </div>
+        <p style="font-size:11px;color:var(--app-text-2);margin:6px 0 0;">O check-in do aluno é bloqueado somente após este número de dias do vencimento da mensalidade.</p>
+      }
+
+      <hr class="config-divider" />
+
+      <div class="toggle-row">
+        <div>
+          <p class="toggle-label">Check-in manual sem QR</p>
+          <p class="toggle-sub">Permite que o aluno registre a própria presença pelo app sem escanear QR Code</p>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" [checked]="academia()?.checkinManualAtivo" [disabled]="salvandoToggle() === 'checkinManualAtivo'"
+            (change)="toggle('checkinManualAtivo', academia()!.checkinManualAtivo)" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      @if (academia()?.checkinManualAtivo) {
+        @if (janelaSalva()) { <div class="alert-success" style="margin:10px 0;">✓ Janela de check-in atualizada.</div> }
+        <div class="form-row" style="margin-top:12px;">
+          <div class="form-group">
+            <label class="form-label">Antes do início (min, 0 = sem limite)</label>
+            <input type="number" min="0" class="form-input" [ngModel]="checkinAntesMinutos()" (ngModelChange)="checkinAntesMinutos.set(+$event)" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Depois do início (min, 0 = sem limite)</label>
+            <input type="number" min="0" class="form-input" [ngModel]="checkinDepoisMinutos()" (ngModelChange)="checkinDepoisMinutos.set(+$event)" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="button" class="btn-primary" [disabled]="salvandoJanela()" (click)="salvarJanela()">
+            {{ salvandoJanela() ? 'Salvando...' : 'Salvar janela' }}
+          </button>
+        </div>
+      }
+
+      <hr class="config-divider" />
+
+      <div>
+        <p class="toggle-label">Limite de dias por semana</p>
+        <p class="toggle-sub">O que fazer quando o aluno excede os dias de treino do plano dele</p>
+        @if (limiteSalvo()) { <div class="alert-success" style="margin:10px 0;">✓ Limite salvo.</div> }
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+          <button type="button" class="chip-option" [class.chip-option-active]="limiteDiasSemanaModo() === 'off'" [disabled]="salvandoLimite()" (click)="selecionarLimiteDiasSemana('off')">Desativado</button>
+          <button type="button" class="chip-option" [class.chip-option-active]="limiteDiasSemanaModo() === 'aviso'" [disabled]="salvandoLimite()" (click)="selecionarLimiteDiasSemana('aviso')">Avisar</button>
+          <button type="button" class="chip-option" [class.chip-option-active]="limiteDiasSemanaModo() === 'bloqueio'" [disabled]="salvandoLimite()" (click)="selecionarLimiteDiasSemana('bloqueio')">Bloquear</button>
+        </div>
+      </div>
+
+      <hr class="config-divider" />
+
+      <div class="toggle-row">
+        <div>
+          <p class="toggle-label">Falta automática após 24h</p>
+          <p class="toggle-sub">Marca falta sozinho se o professor não registrar presença até 24h depois da aula</p>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" [checked]="academia()?.faltaAutomaticaAtiva" [disabled]="salvandoToggle() === 'faltaAutomaticaAtiva'"
+            (change)="toggle('faltaAutomaticaAtiva', academia()!.faltaAutomaticaAtiva)" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Graduações e Modalidades -->
+    <div class="config-card">
+      <div class="config-card-header">
+        <div class="config-icon">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="config-card-title">Graduações e Modalidades</h2>
+          <p class="config-card-sub">Faixas, graus e cobrança por modalidade</p>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <p class="toggle-label">Graus coloridos</p>
+          <p class="toggle-sub">Libera, na tela de Faixas, a opção de configurar cores por grau</p>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" [checked]="academia()?.grausColoridosDisponivel" [disabled]="salvandoToggle() === 'grausColoridosDisponivel'"
+            (change)="toggle('grausColoridosDisponivel', academia()!.grausColoridosDisponivel)" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <hr class="config-divider" />
+      <div class="toggle-row">
+        <div>
+          <p class="toggle-label">Cobrança por modalidade</p>
+          <p class="toggle-sub">Permite planos e mensalidades independentes por modalidade</p>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" [checked]="academia()?.cobrancaPorModalidadeAtiva" [disabled]="salvandoToggle() === 'cobrancaPorModalidadeAtiva'"
+            (change)="toggle('cobrancaPorModalidadeAtiva', academia()!.cobrancaPorModalidadeAtiva)" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <hr class="config-divider" />
+      <div class="toggle-row">
+        <div>
+          <p class="toggle-label">Avisar "alunos sumindo"</p>
+          <p class="toggle-sub">Avisa quando um aluno fica 7+ dias sem treinar</p>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" [checked]="academia()?.notifEvasaoAtivo" [disabled]="salvandoToggle() === 'notifEvasaoAtivo'"
+            (change)="toggle('notifEvasaoAtivo', academia()!.notifEvasaoAtivo)" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <hr class="config-divider" />
+      <div class="toggle-row">
+        <div>
+          <p class="toggle-label">Avisar "próximos de graduar"</p>
+          <p class="toggle-sub">Avisa quando um aluno acumula presenças suficientes pra graduar</p>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" [checked]="academia()?.notifGraduacaoAtivo" [disabled]="salvandoToggle() === 'notifGraduacaoAtivo'"
+            (change)="toggle('notifGraduacaoAtivo', academia()!.notifGraduacaoAtivo)" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      @if (academia()?.notifGraduacaoAtivo) {
+        @if (presencasSalvas()) { <div class="alert-success" style="margin:10px 0;">✓ Presenças mínimas salvas.</div> }
+        <div class="form-row" style="margin-top:12px;align-items:flex-end;">
+          <div class="form-group">
+            <label class="form-label">Presenças mínimas desde a última graduação</label>
+            <input type="number" min="1" class="form-input" style="max-width:120px;" [ngModel]="presencasMinimas()" (ngModelChange)="presencasMinimas.set(+$event)" />
+          </div>
+          <button type="button" class="btn-primary" [disabled]="salvandoPresencas()" (click)="salvarPresencasMinimas()">
+            {{ salvandoPresencas() ? 'Salvando...' : 'Salvar' }}
+          </button>
+        </div>
+      }
+    </div>
+
+    <!-- Reconhecimento facial -->
+    <div class="config-card">
+      <div class="config-card-header">
+        <div class="config-icon">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="config-card-title">Reconhecimento facial (beta)</h2>
+          <p class="config-card-sub">Chamada automática por foto da turma</p>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <p class="toggle-label">Ativar reconhecimento facial</p>
+          <p class="toggle-sub">O professor tira uma foto da turma e o app sugere quem é cada aluno. Roda no celular, nenhuma foto sai do app — só para alunos que autorizarem no próprio perfil.</p>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" [checked]="academia()?.reconhecimentoFacialAtivo" [disabled]="salvandoToggle() === 'reconhecimentoFacialAtivo'"
+            (change)="toggle('reconhecimentoFacialAtivo', academia()!.reconhecimentoFacialAtivo)" />
+          <span class="toggle-slider"></span>
+        </label>
       </div>
     </div>
 
@@ -176,9 +458,53 @@
         </div>
         <button class="btn-secondary" disabled style="opacity:0.5;">Exportar dados</button>
       </div>
+
+      @if (isAdmin()) {
+        <hr class="config-divider" />
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+          <div>
+            <p style="font-size:13px;font-weight:500;margin:0 0 3px;">Excluir minha conta</p>
+            <p style="font-size:12px;color:var(--app-text-2);margin:0;">Se você for o único administrador, apaga a academia inteira. Ação irreversível.</p>
+          </div>
+          <button type="button" class="btn-secondary" style="color:#ef4444;border-color:rgba(239,68,68,0.4);" (click)="abrirModalExcluir()">Excluir minha conta</button>
+        </div>
+      }
     </div>
   }
 </div>
+
+<!-- Modal: Excluir conta -->
+@if (modalExcluirAberto()) {
+  <div class="modal-backdrop" (click)="fecharModalExcluir()"></div>
+  <div class="modal">
+    <div class="modal-header">
+      <h3 style="color:#ef4444;">Excluir conta e academia?</h3>
+      <button class="modal-close" (click)="fecharModalExcluir()">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:13px;color:var(--app-text-2);line-height:1.5;">
+        Se você for o único administrador, a academia “{{ academia()?.nome }}” será apagada por completo: alunos, turmas, financeiro, histórico e os acessos de todos. Se houver outro administrador, só a sua conta é removida e a academia continua.
+      </p>
+      <p style="font-size:13px;color:var(--app-text-2);line-height:1.5;">
+        Isso não cancela assinaturas da App Store ou do Google Play — cancele na loja.
+      </p>
+      <p style="font-size:13px;color:var(--app-text-2);line-height:1.5;">
+        <strong>Esta ação não pode ser desfeita.</strong> Para confirmar, digite o nome da academia:
+      </p>
+      @if (erroExcluir()) { <div class="alert-error" style="margin:8px 0;">{{ erroExcluir() }}</div> }
+      <input class="form-input" [placeholder]="academia()?.nome ?? 'Nome da academia'"
+        [ngModel]="confirmacaoNomeExcluir()" (ngModelChange)="confirmacaoNomeExcluir.set($event)" />
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" [disabled]="excluindoConta()" (click)="fecharModalExcluir()">Cancelar</button>
+        <button type="button" class="btn-primary" style="background:#ef4444;"
+          [style.opacity]="!confirmacaoNomeConfere ? 0.5 : 1"
+          [disabled]="!confirmacaoNomeConfere || excluindoConta()" (click)="confirmarExcluirConta()">
+          {{ excluindoConta() ? 'Excluindo...' : 'Excluir' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
 
 <!-- Modal: Alterar senha -->
 @if (modalSenhaAberto()) {
@@ -226,4 +552,23 @@
   .logo-placeholder { width: 68px; height: 68px; background: #B8860B; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: white; flex-shrink: 0; }
   .form-error { font-size: 12px; color: #ef4444; margin-top: 4px; display: block; }
   .alert-success { background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.3); color: #22c55e; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
+
+  .config-divider { border: none; border-top: 1px solid var(--app-border); margin: 16px 0; }
+  .toggle-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .toggle-label { font-size: 13px; font-weight: 600; margin: 0 0 3px; color: var(--app-text-1); }
+  .toggle-sub { font-size: 12px; color: var(--app-text-2); margin: 0; max-width: 460px; line-height: 1.4; }
+
+  .toggle-switch { position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0; }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; cursor: pointer; inset: 0; background: var(--app-border); border-radius: 24px; transition: background .15s; }
+  .toggle-slider::before { content: ""; position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background: white; border-radius: 50%; transition: transform .15s; }
+  .toggle-switch input:checked + .toggle-slider { background: #B8860B; }
+  .toggle-switch input:checked + .toggle-slider::before { transform: translateX(18px); }
+  .toggle-switch input:disabled + .toggle-slider { opacity: 0.5; cursor: default; }
+
+  .chip-option {
+    font-size: 12.5px; font-weight: 600; padding: 7px 14px; border-radius: 20px;
+    border: 1px solid var(--app-border); background: var(--app-surface); color: var(--app-text-2); cursor: pointer;
+  }
+  .chip-option-active { border-color: #B8860B; background: rgba(184,134,11,0.12); color: #B8860B; }
 </style>

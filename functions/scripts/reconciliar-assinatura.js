@@ -194,6 +194,7 @@ async function main() {
           expiresAtMs: transacao.expiresDate,
           transactionId: transacao.transactionId,
           originalTransactionId: originalTransactionId,
+          transacaoEmMs: transacao.purchaseDate,
           origemEvento: "manual",
         });
         console.log("✓ Aplicado: assinatura resincronizada como ativa.");

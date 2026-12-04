@@ -60,7 +60,8 @@ export class SidebarComponent implements OnInit, OnDestroy {
   ];
 
   readonly navItemsConfig: NavItem[] = [
-    { label: 'Catraca',           rota: '/app/catraca',           icone: 'lock-open',        linkOptions: this.subsetMatch, roles: ['Admin'] },
+    // Catraca oculta: integração com leitor físico (Toletus) ainda não foi
+    // validada com hardware real — ver AcademiaFight.CatracaAgent.
     { label: 'Modalidades',       rota: '/app/modalidades',       icone: 'shield-check',     linkOptions: this.subsetMatch, roles: ['Admin', 'Secretaria'] },
     { label: 'Funcionários',      rota: '/app/funcionarios',      icone: 'identification',   linkOptions: this.subsetMatch, roles: ['Admin', 'Secretaria'] },
     { label: 'Configurações',     rota: '/app/configuracoes',     icone: 'cog',              linkOptions: this.subsetMatch, roles: ['Admin', 'Secretaria'] },

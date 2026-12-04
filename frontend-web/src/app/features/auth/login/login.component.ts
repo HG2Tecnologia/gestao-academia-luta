@@ -5,11 +5,12 @@ import { Router, RouterLink } from '@angular/router';
 import { signOut } from 'firebase/auth';
 import { auth } from '../../../core/firebase/firebase';
 import { FirebaseAuthService, LoginSemAcessoStaffError, PrecisaEscolherPerfilError } from '../../../core/services/firebase-auth.service';
+import { AuthBrandPanelComponent } from '../auth-brand-panel/auth-brand-panel.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, AuthBrandPanelComponent],
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.css'],
 })

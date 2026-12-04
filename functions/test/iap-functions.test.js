@@ -158,7 +158,7 @@ test("renovação (segunda ativação) não sobrescreve plano_assinado_em origin
     ambiente: "production",
     expiresAtMs: DAQUI_30_DIAS,
     transactionId: "tx-renovacao",
-    originalTransactionId: "tx-original-1",
+    originalTransactionId: "tx-original-renovacao",
   });
   const doc = await db.doc(`academias/${academiaId}`).get();
   assert.equal(doc.data().plano_assinado_em, "2026-01-01T00:00:00.000Z");
@@ -502,3 +502,496 @@ test("rotear: tipo de notificação desconhecido é ignorado sem quebrar nem alt
   assert.equal(doc.data().plano_status, "ativo");
   assert.equal(doc.data().plano_tipo, 1);
 });
+
+// ── Quem pode ativar ────────────────────────────────────────────────────────
+
+const iapFunctions = require("../iap-functions");
+
+async function criarConta(uid, dados) {
+  await db.doc(`usuariosFirebase/${uid}`).set(dados);
+  return uid;
+}
+const contaV2 = (academiaId, papel) => ({
+  schemaVersion: 2,
+  academiaId,
+  perfil: papel,
+  academy_ids: [academiaId],
+  roles_by_academy: { [academiaId]: [papel] },
+});
+
+// Chama a function de verdade com uma compra falsa: quem passa pela checagem de
+// permissão só falha depois, na validação junto à loja.
+const CHAMADAS = [
+  ["ativarAssinaturaIOS", { jwsTransaction: "falso" }],
+  ["ativarAssinaturaAndroid", { purchaseToken: "falso" }],
+];
+const chamar = (nome, uid, data) => iapFunctions[nome].run({ auth: { uid }, data });
+
+for (const [nome, compra] of CHAMADAS) {
+  test(`${nome}: recusa quem não é da equipe da academia`, async () => {
+    const academiaId = await criarAcademia();
+    const outraAcademia = await criarAcademia();
+    const casos = [
+      await criarConta(`${nome}-sem-conta-ok`, contaV2(outraAcademia, "Admin")),
+      await criarConta(`${nome}-aluno`, contaV2(academiaId, "Aluno")),
+      `${nome}-inexistente`,
+    ];
+    for (const uid of casos) {
+      await assert.rejects(chamar(nome, uid, { academiaId, ...compra }), (e) => {
+        assert.equal(e.code, "permission-denied");
+        assert.match(e.message, /não tem permissão/);
+        return true;
+      });
+    }
+  });
+
+  test(`${nome}: Admin, Secretaria, Professor e conta antiga passam da permissão`, async () => {
+    const academiaId = await criarAcademia();
+    const contas = [
+      contaV2(academiaId, "Admin"),
+      contaV2(academiaId, "Secretaria"),
+      contaV2(academiaId, "Professor"),
+      { academiaId, perfil: "Admin" }, // conta v1
+    ];
+    for (const [i, conta] of contas.entries()) {
+      const uid = await criarConta(`${nome}-equipe-${i}`, conta);
+      await assert.rejects(chamar(nome, uid, { academiaId, ...compra }), (e) => {
+        assert.match(e.message, /validar a compra/);
+        return true;
+      });
+    }
+  });
+
+  test(`${nome}: rejeita academiaId com barra`, async () => {
+    await assertHttpsError(
+      chamar(nome, "qualquer", { academiaId: "a/usuarios/b", ...compra }),
+      "invalid-argument"
+    );
+  });
+}
+
+// ── Uma compra, uma academia ────────────────────────────────────────────────
+
+const ativarCompra = (academiaId, originalTransactionId, extra = {}) =>
+  _internal.processarAtivacaoAssinatura({
+    academiaId,
+    productId: PRODUTO,
+    plataforma: "ios",
+    ambiente: "production",
+    expiresAtMs: DAQUI_30_DIAS,
+    originalTransactionId,
+    ...extra,
+  });
+const lerAcademia = async (id) => (await db.doc(`academias/${id}`).get()).data();
+
+test("compra em uso não ativa uma segunda academia", async () => {
+  const a = await criarAcademia();
+  const b = await criarAcademia({ plano_tipo: 0 });
+  await ativarCompra(a, "compra-em-uso");
+  await assertHttpsError(ativarCompra(b, "compra-em-uso"), "already-exists");
+  assert.equal((await lerAcademia(b)).plano_tipo, 0);
+  assert.equal((await lerAcademia(a)).plano_tipo, 1);
+});
+
+test("a mesma academia restaura a própria compra quantas vezes precisar", async () => {
+  const a = await criarAcademia();
+  await ativarCompra(a, "compra-restaurada");
+  await ativarCompra(a, "compra-restaurada");
+  assert.equal((await lerAcademia(a)).plano_tipo, 1);
+});
+
+test("carência e cancelamento ainda no prazo contam como compra em uso", async () => {
+  for (const [i, estado] of [
+    { plano_status: "periodo_carencia", plano_expiracao: new Date(HA_1_DIA).toISOString() },
+    { plano_status: "cancelado_ate_expirar", plano_expiracao: new Date(DAQUI_30_DIAS).toISOString() },
+  ].entries()) {
+    const compra = `compra-estado-${i}`;
+    await criarAcademia({
+      plano_tipo: 1, plano_origem: "loja", plano_original_transaction_id: compra, ...estado,
+    });
+    await assertHttpsError(ativarCompra(await criarAcademia(), compra), "already-exists");
+  }
+});
+
+test("compra de academia revogada pode ir para outra, e os webhooks passam a achar a nova", async () => {
+  const a = await criarAcademia();
+  const b = await criarAcademia();
+  await ativarCompra(a, "compra-revogada");
+  await _internal.revogarAssinatura({ academiaId: a, status: "expirado" });
+  await ativarCompra(b, "compra-revogada");
+  assert.equal((await lerAcademia(a)).plano_original_transaction_id, undefined);
+  assert.equal((await lerAcademia(b)).plano_tipo, 1);
+  assert.equal(await _internal.buscarAcademiaPorOriginalTransactionId("compra-revogada"), b);
+});
+
+test("academia vencida que ainda constava como Pro perde o acesso na transferência", async () => {
+  const vencida = await criarAcademia({
+    plano_tipo: 1, plano_origem: "loja", plano_status: "ativo",
+    plano_expiracao: new Date(HA_1_DIA).toISOString(),
+    plano_original_transaction_id: "compra-vencida",
+  });
+  await ativarCompra(await criarAcademia(), "compra-vencida");
+  const d = await lerAcademia(vencida);
+  assert.equal(d.plano_tipo, 0);
+  assert.equal(d.plano_status, "transferido");
+});
+
+test("transferência não derruba cortesia que guardava o identificador antigo", async () => {
+  const cortesia = await criarAcademia({
+    plano_tipo: 1, plano_origem: "cortesia", plano_original_transaction_id: "compra-antiga",
+  });
+  await ativarCompra(await criarAcademia(), "compra-antiga");
+  const d = await lerAcademia(cortesia);
+  assert.equal(d.plano_tipo, 1);
+  assert.equal(d.plano_original_transaction_id, undefined);
+});
+
+test("academia excluída não prende a compra", async () => {
+  const a = await criarAcademia();
+  await ativarCompra(a, "compra-de-excluida");
+  await db.doc(`academias/${a}`).delete();
+  await ativarCompra(await criarAcademia(), "compra-de-excluida");
+});
+
+test("duplicidade que já existia não quebra a restauração de quem já tem a compra", async () => {
+  const dados = {
+    plano_tipo: 1, plano_origem: "loja", plano_original_transaction_id: "compra-duplicada",
+    plano_expiracao: new Date(DAQUI_30_DIAS).toISOString(),
+  };
+  const a = await criarAcademia(dados);
+  await criarAcademia(dados);
+  await ativarCompra(a, "compra-duplicada");
+});
+
+test("ativações simultâneas da mesma compra: só uma academia ganha", async () => {
+  const academias = [await criarAcademia(), await criarAcademia(), await criarAcademia()];
+  const resultados = await Promise.allSettled(
+    academias.map((id) => ativarCompra(id, "compra-simultanea"))
+  );
+  assert.equal(resultados.filter((r) => r.status === "fulfilled").length, 1);
+  const pagas = (await Promise.all(academias.map(lerAcademia))).filter((d) => d.plano_tipo === 1);
+  assert.equal(pagas.length, 1);
+});
+
+test("webhook e reconciliação renovam sem passar pela trava", async () => {
+  const dados = {
+    plano_tipo: 1, plano_origem: "loja", plano_original_transaction_id: "compra-webhook",
+    plano_expiracao: new Date(DAQUI_30_DIAS).toISOString(),
+  };
+  const a = await criarAcademia(dados);
+  await ativarCompra(a, "compra-webhook", { origemEvento: "webhook" });
+  await ativarCompra(a, "compra-webhook", { origemEvento: "reconciliacao" });
+});
+
+// ── Black Belt e acesso ao web ──────────────────────────────────────────────
+
+const {
+  PRODUTOS_BLACK_BELT,
+  PRODUTOS_PRO,
+} = require("../domain/subscription-access");
+
+const BLACK = "br.com.senseimanager.black.mensal";
+const BLACK_ANUAL = "br.com.senseimanager.black.anual";
+const emDias = (n) => Date.now() + n * 24 * 60 * 60 * 1000;
+
+for (const produto of [...PRODUTOS_PRO, ...PRODUTOS_BLACK_BELT]) {
+  test(`ativar ${produto} define o acesso ao web`, async () => {
+    const id = await criarAcademia();
+    await ativarCompra(id, `compra-${produto}`, { productId: produto });
+    const d = await lerAcademia(id);
+    assert.equal(d.plano_tipo, 1);
+    assert.equal(d.acesso_web, produto.includes(".black."));
+  });
+}
+
+// Apple: o identificador da assinatura não muda nas trocas de plano.
+async function assinanteApple(productId, extra = {}) {
+  const id = await criarAcademia();
+  const compra = `apple-${id}`;
+  await ativarCompra(id, compra, { productId, transacaoEmMs: emDias(-10), ...extra });
+  const evento = (notificationType, dados = {}) =>
+    _internal.rotearNotificacaoAssinatura({
+      notificationType,
+      originalTransactionId: compra,
+      productId,
+      plataforma: "ios",
+      ambiente: "production",
+      expiresAtMs: DAQUI_30_DIAS,
+      transacaoEmMs: emDias(-10),
+      ...dados,
+    });
+  return { id, compra, evento };
+}
+
+test("Apple: upgrade libera o web na hora", async () => {
+  const { id, evento } = await assinanteApple(PRODUTO);
+  await evento("DID_CHANGE_RENEWAL_PREF", { productId: BLACK, transacaoEmMs: emDias(0) });
+  assert.equal((await lerAcademia(id)).acesso_web, true);
+});
+
+test("Apple: upgrade vale mesmo vencendo antes do plano anterior", async () => {
+  const { id, evento } = await assinanteApple(PRODUTO, { expiresAtMs: emDias(300) });
+  await evento("DID_CHANGE_RENEWAL_PREF", {
+    productId: BLACK, transacaoEmMs: emDias(0), expiresAtMs: emDias(30),
+  });
+  assert.equal((await lerAcademia(id)).acesso_web, true);
+});
+
+test("Apple: downgrade agendado mantém o web até renovar no PRO", async () => {
+  const { id, evento } = await assinanteApple(BLACK);
+  await evento("DID_CHANGE_RENEWAL_PREF"); // ainda a transação do plano atual
+  assert.equal((await lerAcademia(id)).acesso_web, true);
+  await evento("DID_RENEW", { productId: PRODUTO, transacaoEmMs: emDias(0) });
+  const d = await lerAcademia(id);
+  assert.equal(d.acesso_web, false);
+  assert.equal(d.plano_tipo, 1);
+});
+
+test("Apple: cancelamento e carência mantêm o web", async () => {
+  const { id, evento } = await assinanteApple(BLACK);
+  await evento("DID_CHANGE_RENEWAL_STATUS", { renovacaoAutomatica: false });
+  assert.equal((await lerAcademia(id)).acesso_web, true);
+  await evento("DID_FAIL_TO_RENEW");
+  assert.equal((await lerAcademia(id)).acesso_web, true);
+});
+
+for (const tipo of ["EXPIRED", "GRACE_PERIOD_EXPIRED", "REFUND", "REVOKE"]) {
+  test(`Apple: ${tipo} retira o plano e o web`, async () => {
+    const { id, evento } = await assinanteApple(BLACK);
+    await evento(tipo);
+    const d = await lerAcademia(id);
+    assert.equal(d.plano_tipo, 0);
+    assert.equal(d.acesso_web, false);
+  });
+}
+
+test("Apple: reembolso de transação anterior ao upgrade não derruba o plano atual", async () => {
+  const { id, evento } = await assinanteApple(PRODUTO);
+  await evento("DID_CHANGE_RENEWAL_PREF", { productId: BLACK, transacaoEmMs: emDias(0) });
+  await evento("REFUND", { transacaoEmMs: emDias(-10) });
+  assert.equal((await lerAcademia(id)).acesso_web, true);
+});
+
+test("Apple: restaurar a transação antiga não desfaz o upgrade", async () => {
+  const { id, compra } = await assinanteApple(BLACK, { transacaoEmMs: emDias(0) });
+  const r = await ativarCompra(id, compra, { productId: PRODUTO, transacaoEmMs: emDias(-10) });
+  assert.equal(r.ignorada, "transacao_antiga");
+  assert.equal((await lerAcademia(id)).plano_produto_id, BLACK);
+});
+
+// ── Outra assinatura na mesma academia ──────────────────────────────────────
+
+test("outra assinatura PRO não derruba o Black Belt ativo", async () => {
+  const id = await criarAcademia();
+  await ativarCompra(id, "black-ativo", { productId: BLACK });
+  const r = await ativarCompra(id, "pro-paralelo", { expiresAtMs: emDias(300) });
+  assert.equal(r.ignorada, "plano_menor");
+  assert.equal((await lerAcademia(id)).plano_original_transaction_id, "black-ativo");
+});
+
+test("com o Black Belt cancelado, a assinatura nova passa a valer", async () => {
+  const id = await criarAcademia();
+  await ativarCompra(id, "black-cancelado", { productId: BLACK, renovacaoAutomatica: false });
+  await ativarCompra(id, "pro-novo");
+  assert.equal((await lerAcademia(id)).plano_original_transaction_id, "pro-novo");
+});
+
+test("Black Belt substitui um PRO ativo, mesmo vencendo antes", async () => {
+  const id = await criarAcademia();
+  await ativarCompra(id, "pro-longo", { expiresAtMs: emDias(300) });
+  await ativarCompra(id, "black-curto", { productId: BLACK });
+  assert.equal((await lerAcademia(id)).acesso_web, true);
+});
+
+test("mesmo nível: fica a assinatura que vence depois", async () => {
+  const id = await criarAcademia();
+  await ativarCompra(id, "pro-anual", { expiresAtMs: emDias(300) });
+  const r = await ativarCompra(id, "pro-curto");
+  assert.equal(r.ignorada, "vence_antes");
+});
+
+// ── Google ──────────────────────────────────────────────────────────────────
+
+const iso = (n) => new Date(emDias(n)).toISOString();
+const item = (productId, expira, extra = { autoRenewingPlan: { autoRenewEnabled: true } }) => ({
+  productId,
+  ...(expira === null ? {} : { expiryTime: iso(expira) }),
+  ...extra,
+});
+const compraGoogle = (lineItems, extra = {}) => ({
+  subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+  lineItems,
+  ...extra,
+});
+async function assinanteGoogle(productId) {
+  const id = await criarAcademia();
+  const token = `token-${id}`;
+  await _internal.ativarCompraAndroid({
+    academiaId: id,
+    purchaseToken: token,
+    compra: compraGoogle([item(productId, 30)]),
+  });
+  return { id, token };
+}
+
+test("Google: upgrade com token novo, ativado pelo app", async () => {
+  const { id, token } = await assinanteGoogle(PRODUTO);
+  await _internal.ativarCompraAndroid({
+    academiaId: id,
+    purchaseToken: `${token}-novo`,
+    compra: compraGoogle([item(BLACK, 30)], { linkedPurchaseToken: token }),
+  });
+  const d = await lerAcademia(id);
+  assert.equal(d.acesso_web, true);
+  assert.equal(d.plano_original_transaction_id, `${token}-novo`);
+});
+
+test("Google: upgrade que chega só pela notificação migra para o token novo", async () => {
+  const { id, token } = await assinanteGoogle(PRODUTO);
+  await _internal.aplicarCompraGoogle(
+    `${token}-novo`,
+    compraGoogle([item(BLACK, 30)], { linkedPurchaseToken: token })
+  );
+  assert.equal((await lerAcademia(id)).acesso_web, true);
+
+  // A expiração do token antigo chega depois e não afeta mais nada.
+  await _internal.aplicarCompraGoogle(
+    token,
+    compraGoogle([item(PRODUTO, -1)], { subscriptionState: "SUBSCRIPTION_STATE_EXPIRED" })
+  );
+  assert.equal((await lerAcademia(id)).plano_tipo, 1);
+});
+
+test("Google: expiração do token antigo antes da notificação nova se recupera", async () => {
+  const { id, token } = await assinanteGoogle(PRODUTO);
+  await _internal.aplicarCompraGoogle(
+    token,
+    compraGoogle([item(PRODUTO, -1)], { subscriptionState: "SUBSCRIPTION_STATE_EXPIRED" })
+  );
+  await _internal.aplicarCompraGoogle(
+    `${token}-novo`,
+    compraGoogle([item(BLACK, 30)], { linkedPurchaseToken: token })
+  );
+  const d = await lerAcademia(id);
+  assert.equal(d.plano_tipo, 1);
+  assert.equal(d.acesso_web, true);
+});
+
+test("Google: troca pendente de pagamento não mexe na assinatura atual", async () => {
+  const { id, token } = await assinanteGoogle(PRODUTO);
+  await _internal.aplicarCompraGoogle(
+    `${token}-pendente`,
+    compraGoogle([item(BLACK, 30)], {
+      linkedPurchaseToken: token,
+      subscriptionState: "SUBSCRIPTION_STATE_PENDING",
+    })
+  );
+  const d = await lerAcademia(id);
+  assert.equal(d.plano_original_transaction_id, token);
+  assert.equal(d.acesso_web, false);
+});
+
+test("Google: downgrade agendado mantém o web e, na renovação, passa ao PRO", async () => {
+  const { id, token } = await assinanteGoogle(BLACK);
+  const novo = `${token}-novo`;
+  const agendada = compraGoogle(
+    [
+      item(PRODUTO, null),
+      item(BLACK, 20, { deferredItemReplacement: { productId: PRODUTO } }),
+    ],
+    { linkedPurchaseToken: token }
+  );
+  await _internal.ativarCompraAndroid({ academiaId: id, purchaseToken: novo, compra: agendada });
+  let d = await lerAcademia(id);
+  assert.equal(d.acesso_web, true);
+  assert.equal(d.plano_renovacao_automatica, true);
+
+  await _internal.aplicarCompraGoogle(
+    novo,
+    compraGoogle([item(BLACK, -1, {}), item(PRODUTO, 30)], { linkedPurchaseToken: token })
+  );
+  d = await lerAcademia(id);
+  assert.equal(d.plano_produto_id, PRODUTO);
+  assert.equal(d.acesso_web, false);
+  assert.equal(d.plano_tipo, 1);
+});
+
+test("Google: cancelamento e carência mantêm o web; expiração retira", async () => {
+  const { id, token } = await assinanteGoogle(BLACK);
+  for (const estado of ["SUBSCRIPTION_STATE_CANCELED", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"]) {
+    await _internal.aplicarCompraGoogle(
+      token, compraGoogle([item(BLACK, 5)], { subscriptionState: estado })
+    );
+    assert.equal((await lerAcademia(id)).acesso_web, true, estado);
+  }
+  await _internal.aplicarCompraGoogle(
+    token, compraGoogle([item(BLACK, -1)], { subscriptionState: "SUBSCRIPTION_STATE_EXPIRED" })
+  );
+  assert.equal((await lerAcademia(id)).acesso_web, false);
+});
+
+test("Google: trocar a compra de outra academia é recusado", async () => {
+  const { token } = await assinanteGoogle(PRODUTO);
+  const intrusa = await criarAcademia();
+  await assertHttpsError(
+    _internal.ativarCompraAndroid({
+      academiaId: intrusa,
+      purchaseToken: `${token}-novo`,
+      compra: compraGoogle([item(BLACK, 30)], { linkedPurchaseToken: token }),
+    }),
+    "already-exists"
+  );
+});
+
+test("Google: compra pendente é recusada na ativação", async () => {
+  await assertHttpsError(
+    _internal.ativarCompraAndroid({
+      academiaId: await criarAcademia(),
+      purchaseToken: "token-pendente",
+      compra: compraGoogle([item(BLACK, 30)], { subscriptionState: "SUBSCRIPTION_STATE_PENDING" }),
+    }),
+    "permission-denied"
+  );
+});
+
+test("transferência para outra academia retira o web da anterior", async () => {
+  const vencida = await criarAcademia({
+    plano_tipo: 1, plano_origem: "loja", acesso_web: true,
+    plano_expiracao: new Date(HA_1_DIA).toISOString(),
+    plano_original_transaction_id: "black-vencido",
+  });
+  await ativarCompra(await criarAcademia(), "black-vencido", { productId: BLACK_ANUAL });
+  assert.equal((await lerAcademia(vencida)).acesso_web, false);
+});
+
+for (const produto of [PRODUTO, BLACK]) {
+  test(`Google: suspensão retira o acesso e o pagamento aprovado devolve (${produto})`, async () => {
+    const { id, token } = await assinanteGoogle(produto);
+    await _internal.aplicarCompraGoogle(
+      token, compraGoogle([item(produto, -1)], { subscriptionState: "SUBSCRIPTION_STATE_ON_HOLD" })
+    );
+    let d = await lerAcademia(id);
+    assert.equal(d.plano_tipo, 0);
+    assert.equal(d.acesso_web, false);
+    assert.equal(d.plano_status, "suspenso");
+
+    await _internal.aplicarCompraGoogle(token, compraGoogle([item(produto, 30)]));
+    d = await lerAcademia(id);
+    assert.equal(d.plano_tipo, 1);
+    assert.equal(d.acesso_web, produto === BLACK);
+    assert.equal(d.plano_status, "ativo");
+  });
+}
+
+for (const estado of ["SUBSCRIPTION_STATE_ON_HOLD", "SUBSCRIPTION_STATE_PAUSED"]) {
+  test(`Google: o app não ativa compra em ${estado}`, async () => {
+    await assertHttpsError(
+      _internal.ativarCompraAndroid({
+        academiaId: await criarAcademia(),
+        purchaseToken: `token-${estado}`,
+        compra: compraGoogle([item(BLACK, 30)], { subscriptionState: estado }),
+      }),
+      "permission-denied"
+    );
+  });
+}

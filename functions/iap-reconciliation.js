@@ -90,6 +90,7 @@ async function reconciliarIOS({ academiaId, originalTransactionId, ambiente, app
       expiresAtMs: transacao.expiresDate,
       transactionId: transacao.transactionId,
       originalTransactionId,
+      transacaoEmMs: transacao.purchaseDate,
       origemEvento: "reconciliacao",
     });
     return;
@@ -200,6 +201,9 @@ exports.reconciliarAssinaturas = onSchedule(
 // (functions/index.js) e testarAlertasEngajamento (engagement-notifications.js).
 exports.testarReconciliacaoAssinaturas = onRequest(
   {
+    // Sem acesso público: exige token de uma conta com permissão no projeto
+    // (`curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <url>`).
+    invoker: "private",
     secrets: [
       APPLE_IAP_KEY_ID,
       APPLE_IAP_ISSUER_ID,

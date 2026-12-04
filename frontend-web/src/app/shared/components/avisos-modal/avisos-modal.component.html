@@ -1,0 +1,29 @@
+@if (avisosService.avisoAtual(); as aviso) {
+  <div class="am-overlay">
+    <div class="am-dialog">
+      <div class="am-header">
+        <div class="am-icon" [style.background]="tagInfo(aviso.tag).cor + '24'">
+          <span>{{ aviso.icone }}</span>
+        </div>
+        <div class="am-header-text">
+          <span class="am-tag" [style.color]="tagInfo(aviso.tag).cor" [style.background]="tagInfo(aviso.tag).cor + '24'">
+            {{ tagInfo(aviso.tag).label }}
+          </span>
+          <div class="am-titulo">{{ aviso.titulo }}</div>
+        </div>
+        @if (avisosService.pendentes().length > 1) {
+          <div class="am-passo">{{ avisosService.indice() + 1 }}/{{ avisosService.pendentes().length }}</div>
+        }
+      </div>
+
+      <div class="am-body">{{ aviso.texto }}</div>
+
+      <div class="am-footer">
+        @if (aviso.secundario; as sec) {
+          <button class="am-btn am-btn-outline" (click)="responder(sec)">{{ sec.label }}</button>
+        }
+        <button class="am-btn am-btn-primary" (click)="responder(aviso.principal)">{{ aviso.principal.label }}</button>
+      </div>
+    </div>
+  </div>
+}

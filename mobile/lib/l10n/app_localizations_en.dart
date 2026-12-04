@@ -194,6 +194,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Add students and enroll them in classes.';
 
   @override
+  String dashWelcomeTitle(Object nome) {
+    return 'Welcome to Sensei Manager, $nome!';
+  }
+
+  @override
+  String get dashWelcomeBody1 =>
+      'You have 30 days free with full access to the Black Belt plan — web and app unlocked, no restrictions. After that period, if there\'s no active subscription, access (web and app) is blocked until the academy subscribes to a plan.';
+
+  @override
+  String get dashWelcomeBody2 =>
+      'Follow the \"First steps\" checklist below to set up your academy.';
+
+  @override
+  String get dashWelcomeCta => 'Let\'s get started';
+
+  @override
   String get dashAttendanceWatch => 'Attendance Watch';
 
   @override
@@ -4260,6 +4276,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get planCancelHint =>
       'Cancellation happens in the store where you subscribed, not inside the app. We\'ll take you straight there.';
+
+  @override
+  String get planStatusSuspendedTitle => 'Subscription on hold';
+
+  @override
+  String get planStatusSuspendedBody =>
+      'The charge was not approved and paid access is paused. Update your payment method in the store; access returns once the payment is confirmed.';
+
+  @override
+  String get planWebIncluded => 'Includes the web system';
+
+  @override
+  String get planWebNotIncluded =>
+      'The web system is part of Sensei Black Belt';
 
   @override
   String get planCancelError => 'Couldn\'t open the store. Please try again.';

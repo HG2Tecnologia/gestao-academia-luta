@@ -1,0 +1,99 @@
+<div class="ow-overlay" role="dialog" aria-modal="true" aria-label="Assistente de configuração da academia">
+  <div class="ow-shell">
+
+    <!-- Topo: logo + stepper + pular -->
+    <div class="ow-topo">
+      <div class="ow-marca">
+        <span class="ow-marca-emblema">弓</span>
+        <span class="ow-marca-nome">Sensei Manager</span>
+      </div>
+
+      <div class="ow-stepper" aria-hidden="true">
+        @for (etapa of etapas(); track $index) {
+          <button
+            type="button"
+            class="ow-step-dot"
+            [class.feito]="$index < indiceAtual()"
+            [class.atual]="$index === indiceAtual()"
+            (click)="irParaEtapa($index)"
+            [attr.aria-label]="'Ir para etapa ' + ($index + 1)"
+          ></button>
+        }
+      </div>
+
+      <button type="button" class="ow-pular" (click)="pular()">Pular por agora</button>
+    </div>
+
+    <div class="ow-barra">
+      <div class="ow-barra-fill" [style.width.%]="progressoPct()"></div>
+    </div>
+
+    <!-- Corpo -->
+    <div class="ow-corpo">
+      @switch (etapaAtual().tipo) {
+
+        @case ('boas-vindas') {
+          <div class="ow-conteudo ow-boas-vindas">
+            <div class="ow-icone-grande">🥋</div>
+            <h1 class="ow-titulo">Bem-vindo(a) ao Sensei Manager, {{ nome }}!</h1>
+            <p class="ow-texto">
+              Você tem <strong class="ow-gold">30 dias grátis</strong> com acesso completo ao plano
+              <strong class="ow-gold">Black Belt</strong> — web e app liberados, sem restrição.
+            </p>
+            <p class="ow-texto ow-texto-secundario">
+              Depois desse período, se não houver uma assinatura ativa, o acesso (web e app) é bloqueado
+              até a academia assinar um plano. Vamos configurar o essencial em poucos passos.
+            </p>
+          </div>
+        }
+
+        @case ('passo') {
+          @if (passoAtual(); as passo) {
+            <div class="ow-conteudo ow-passo">
+              <div class="ow-passo-badge" [class.feito]="passo.feito">
+                @if (passo.feito) {
+                  <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>
+                } @else {
+                  {{ indiceAtual() }}
+                }
+              </div>
+              <h1 class="ow-titulo">{{ passo.titulo }}</h1>
+              <p class="ow-texto">{{ passo.descricao }}</p>
+
+              @if (passo.feito) {
+                <p class="ow-feito-msg">✓ Já feito — pode seguir em frente.</p>
+              } @else {
+                <a
+                  [routerLink]="passo.link"
+                  class="ow-btn-acao"
+                  (click)="irParaAcao(passo.link)"
+                >{{ passo.linkLabel }} →</a>
+                <p class="ow-dica">Isso te leva pra tela real — quando terminar, volte aqui pelo card "Continuar configuração" na dashboard.</p>
+              }
+            </div>
+          }
+        }
+
+        @case ('fim') {
+          <div class="ow-conteudo ow-fim">
+            <div class="ow-icone-grande">🎉</div>
+            <h1 class="ow-titulo">Tudo pronto pra começar!</h1>
+            <p class="ow-texto">
+              Sua academia está configurada. Se tiver qualquer dúvida, o botão de ajuda no canto da tela
+              tem o passo a passo completo — inclusive vídeos.
+            </p>
+          </div>
+        }
+      }
+    </div>
+
+    <!-- Rodapé: navegação -->
+    <div class="ow-rodape">
+      <button type="button" class="ow-btn-ghost" (click)="voltar()" [disabled]="ehPrimeira()">← Voltar</button>
+      <button type="button" class="ow-btn-primario" (click)="avancar()">
+        {{ ehUltima() ? 'Concluir' : 'Avançar →' }}
+      </button>
+    </div>
+
+  </div>
+</div>

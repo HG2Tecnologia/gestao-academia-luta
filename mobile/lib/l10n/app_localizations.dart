@@ -440,6 +440,30 @@ abstract class AppLocalizations {
   /// **'Adicione alunos e matricule nas turmas.'**
   String get dashStepFirstStudentDesc;
 
+  /// No description provided for @dashWelcomeTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Bem-vindo(a) ao Sensei Manager, {nome}!'**
+  String dashWelcomeTitle(Object nome);
+
+  /// No description provided for @dashWelcomeBody1.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você tem 30 dias grátis com acesso completo ao plano Black Belt — web e app liberados, sem restrição. Depois desse período, se não houver uma assinatura ativa, o acesso (web e app) é bloqueado até a academia assinar um plano.'**
+  String get dashWelcomeBody1;
+
+  /// No description provided for @dashWelcomeBody2.
+  ///
+  /// In pt, this message translates to:
+  /// **'Siga o checklist \"Primeiros passos\" aqui abaixo pra configurar sua academia.'**
+  String get dashWelcomeBody2;
+
+  /// No description provided for @dashWelcomeCta.
+  ///
+  /// In pt, this message translates to:
+  /// **'Vamos começar'**
+  String get dashWelcomeCta;
+
   /// No description provided for @dashAttendanceWatch.
   ///
   /// In pt, this message translates to:
@@ -7513,6 +7537,30 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'O cancelamento é feito na loja onde você assinou, não dentro do app. Vamos te levar direto pra lá.'**
   String get planCancelHint;
+
+  /// No description provided for @planStatusSuspendedTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Assinatura suspensa'**
+  String get planStatusSuspendedTitle;
+
+  /// No description provided for @planStatusSuspendedBody.
+  ///
+  /// In pt, this message translates to:
+  /// **'A cobrança não foi aprovada e o acesso pago está pausado. Atualize a forma de pagamento na loja; o acesso volta quando o pagamento for confirmado.'**
+  String get planStatusSuspendedBody;
+
+  /// No description provided for @planWebIncluded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inclui o sistema web'**
+  String get planWebIncluded;
+
+  /// No description provided for @planWebNotIncluded.
+  ///
+  /// In pt, this message translates to:
+  /// **'O sistema web faz parte do Sensei Black Belt'**
+  String get planWebNotIncluded;
 
   /// No description provided for @planCancelError.
   ///

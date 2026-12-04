@@ -1,5 +1,6 @@
 "use strict";
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
@@ -16,18 +17,21 @@ const {
 const { google } = require("googleapis");
 const { FieldValue } = require("firebase-admin/firestore");
 const { GMAIL_APP_PASSWORD, enviarAvisoInterno, renderEmail } = require("./mailer");
+const {
+  PRODUTOS_VALIDOS,
+  liberaWeb,
+  motivoParaIgnorar,
+  itemVigenteGoogle,
+  podeAtivarAssinatura,
+  usaAssinaturaDeLoja,
+  ORIGENS_SEM_LOJA,
+} = require("./domain/subscription-access");
 
 const db = admin.firestore();
 
 const BUNDLE_ID = "br.com.hg2tecnologia.senseimanager";
 const ANDROID_PACKAGE_NAME = "br.com.hg2tecnologia.senseimanager";
 const GOOGLE_PLAY_RTDN_TOPIC = "play-rtdn";
-
-const PRODUTOS_VALIDOS = new Set([
-  "br.com.senseimanager.pro.mensal",
-  "br.com.senseimanager.pro.trimestral",
-  "br.com.senseimanager.pro.anual",
-]);
 
 const APPLE_APP_ID = defineSecret("APPLE_APP_ID");
 const GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = defineSecret(
@@ -216,6 +220,51 @@ async function avisarEventoAssinatura({ academiaId, evento, status, plataforma }
   }
 }
 
+// ── Quem pode ativar, e uma compra por academia ─────────────────────────────
+
+// Sem isto, qualquer conta autenticada ativaria o plano em qualquer academia.
+async function exigirEquipeDaAcademia(uid, academiaId) {
+  if (typeof academiaId !== "string" || academiaId.includes("/")) {
+    throw new HttpsError("invalid-argument", "Academia inválida.");
+  }
+  const conta = (await db.collection("usuariosFirebase").doc(uid).get()).data();
+  if (!podeAtivarAssinatura(conta, academiaId)) {
+    logger.warn("exigirEquipeDaAcademia: ativação recusada", { uid, academiaId });
+    throw new HttpsError(
+      "permission-denied",
+      "Você não tem permissão para ativar a assinatura desta academia."
+    );
+  }
+}
+
+// Documento único por compra: ler e gravar nele dentro da transação impede que
+// duas academias ativem a mesma compra ao mesmo tempo. Só o servidor acessa.
+function refVinculoAssinatura(plataforma, originalTransactionId) {
+  const id = crypto
+    .createHash("sha256")
+    .update(`${plataforma}:${originalTransactionId}`)
+    .digest("hex");
+  return db.collection("vinculos_assinatura").doc(id);
+}
+
+// Só faz leituras (numa transação, todas precisam vir antes das gravações).
+// Recusa a compra em uso por outra academia; devolve as que ainda guardam o
+// identificador sem usá-lo, para serem liberadas.
+async function conferirCompraLivre(transaction, { academiaId, identificadores, vinculoRef }) {
+  await transaction.get(vinculoRef);
+  const snap = await transaction.get(
+    db.collection("academias").where("plano_original_transaction_id", "in", identificadores)
+  );
+  const outras = snap.docs.filter((d) => d.id !== academiaId);
+  if (outras.some((d) => usaAssinaturaDeLoja(d.data()))) {
+    throw new HttpsError(
+      "already-exists",
+      "Esta assinatura já está em uso por outra academia. Fale com o suporte."
+    );
+  }
+  return outras;
+}
+
 // E-mail de compra/renovação/troca de plano — só é chamado depois que a
 // transação já foi confirmada de verdade com a Apple/Google (o mesmo
 // requisito de `processarAtivacaoAssinatura`, que é quem chama esta
@@ -270,6 +319,10 @@ async function processarAtivacaoAssinatura({
   transactionId,
   originalTransactionId,
   renovacaoAutomatica,
+  // Data da transação (Apple), para não aplicar uma mais antiga por cima.
+  transacaoEmMs,
+  // Compra que esta substitui (`linkedPurchaseToken` do Google).
+  compraAnteriorId,
   origemEvento = "app",
 }) {
   if (!PRODUTOS_VALIDOS.has(productId)) {
@@ -280,39 +333,115 @@ async function processarAtivacaoAssinatura({
   }
 
   const academiaRef = db.doc(`academias/${academiaId}`);
-  const academiaSnap = await academiaRef.get();
-  if (!academiaSnap.exists) {
-    throw new HttpsError("not-found", "Academia não encontrada.");
-  }
-  const statusAnterior = academiaSnap.data()?.plano_status ?? null;
-  const produtoAnterior = academiaSnap.data()?.plano_produto_id ?? null;
-  const nomeAcademia = academiaSnap.data()?.nome || "—";
-  const jaTemAssinaturaDesde =
-    academiaSnap.data()?.plano_assinado_em != null;
-  // Mesma transação de "renovação" pode na verdade ser uma troca de plano
-  // (upgrade/downgrade) — só é renovação de verdade quando o produto não mudou.
-  const evento = !jaTemAssinaturaDesde
-    ? "ativacao"
-    : produtoAnterior && produtoAnterior !== productId
-      ? "troca_plano"
-      : "renovacao";
+  const { statusAnterior, nomeAcademia, evento, liberadas, ignorada } =
+    await db.runTransaction(async (transaction) => {
+      const academiaSnap = await transaction.get(academiaRef);
+      if (!academiaSnap.exists) {
+        throw new HttpsError("not-found", "Academia não encontrada.");
+      }
+      const atual = academiaSnap.data();
 
-  const agora = new Date();
-  await academiaRef.update({
-    plano_tipo: 1,
-    plano_status: "ativo",
-    plano_origem: "loja",
-    plano_renovacao_automatica: renovacaoAutomatica ?? true,
-    plano_expiracao: new Date(expiresAtMs).toISOString(),
-    plano_produto_id: productId,
-    plano_plataforma: plataforma,
-    plano_ambiente: ambiente,
-    plano_transaction_id: transactionId || null,
-    plano_original_transaction_id: originalTransactionId || null,
-    ...(jaTemAssinaturaDesde
-      ? {}
-      : { plano_assinado_em: agora.toISOString() }),
-  });
+      const motivo = motivoParaIgnorar(atual, {
+        originalTransactionId,
+        compraAnteriorId,
+        productId,
+        expiresAtMs,
+        transacaoEmMs,
+      });
+      if (motivo) return { ignorada: motivo, liberadas: [] };
+
+      // Só a ativação pedida pelo app cria um vínculo novo. Webhook e
+      // reconciliação já partem da academia que tem a compra. Quem já tinha o
+      // identificador gravado segue renovando normalmente.
+      let vinculoRef = null;
+      let outras = [];
+      if (
+        origemEvento === "app" &&
+        originalTransactionId &&
+        atual.plano_original_transaction_id !== originalTransactionId
+      ) {
+        vinculoRef = refVinculoAssinatura(plataforma, originalTransactionId);
+        // Uma troca feita sobre a compra de outra academia também é recusada.
+        const substituida =
+          compraAnteriorId && atual.plano_original_transaction_id !== compraAnteriorId;
+        outras = await conferirCompraLivre(transaction, {
+          academiaId,
+          identificadores: substituida
+            ? [originalTransactionId, compraAnteriorId]
+            : [originalTransactionId],
+          vinculoRef,
+        });
+      }
+
+      for (const outra of outras) {
+        const d = outra.data();
+        const perdeAcesso = d.plano_tipo >= 1 && !ORIGENS_SEM_LOJA.has(d.plano_origem);
+        transaction.update(outra.ref, {
+          plano_original_transaction_id: FieldValue.delete(),
+          ...(perdeAcesso
+            ? { plano_tipo: 0, plano_status: "transferido", acesso_web: false }
+            : {}),
+        });
+      }
+      if (vinculoRef) {
+        transaction.set(vinculoRef, {
+          academiaId,
+          plataforma,
+          atualizado_em: FieldValue.serverTimestamp(),
+        });
+      }
+
+      const jaAssinou = atual.plano_assinado_em != null;
+      const produtoAnterior = atual.plano_produto_id ?? null;
+      // Mesma transação de "renovação" pode na verdade ser uma troca de plano
+      // (upgrade/downgrade) — só é renovação de verdade quando o produto não mudou.
+      const evento = !jaAssinou
+        ? "ativacao"
+        : produtoAnterior && produtoAnterior !== productId
+          ? "troca_plano"
+          : "renovacao";
+      transaction.update(academiaRef, {
+        plano_tipo: 1,
+        plano_status: "ativo",
+        plano_origem: "loja",
+        plano_renovacao_automatica: renovacaoAutomatica ?? true,
+        plano_expiracao: new Date(expiresAtMs).toISOString(),
+        plano_produto_id: productId,
+        plano_plataforma: plataforma,
+        plano_ambiente: ambiente,
+        plano_transaction_id: transactionId || null,
+        plano_original_transaction_id: originalTransactionId || null,
+        plano_transacao_em: transacaoEmMs ? new Date(transacaoEmMs).toISOString() : null,
+        acesso_web: liberaWeb(productId),
+        ...(jaAssinou ? {} : { plano_assinado_em: new Date().toISOString() }),
+      });
+
+      return {
+        statusAnterior: atual.plano_status ?? null,
+        nomeAcademia: atual.nome || "—",
+        evento,
+        liberadas: outras.map((d) => ({ id: d.id, status: d.data().plano_status ?? null })),
+      };
+    }
+  );
+
+  if (ignorada) {
+    logger.info(
+      `processarAtivacaoAssinatura: academia ${academiaId}, produto ${productId} ignorado (${ignorada})`
+    );
+    return { ok: true, ambiente, ignorada };
+  }
+
+  for (const outra of liberadas) {
+    await registrarEventoAssinatura({
+      academiaId: outra.id,
+      evento: "assinatura_transferida",
+      plataforma,
+      statusAnterior: outra.status,
+      statusNovo: "transferido",
+      origem: origemEvento,
+    });
+  }
 
   await registrarEventoAssinatura({
     academiaId,
@@ -380,6 +509,7 @@ async function revogarAssinatura({ academiaId, status, plataforma, origemEvento 
   await academiaRef.update({
     plano_tipo: 0,
     plano_status: status,
+    acesso_web: false,
   });
   logger.info(`revogarAssinatura: academia ${academiaId} -> ${status}`);
 
@@ -424,6 +554,7 @@ async function rotearNotificacaoAssinatura({
   expiresAtMs,
   transactionId,
   renovacaoAutomatica,
+  transacaoEmMs,
   origemEvento = "webhook",
 }) {
   const academiaId = await buscarAcademiaPorOriginalTransactionId(
@@ -434,6 +565,18 @@ async function rotearNotificacaoAssinatura({
       `rotearNotificacaoAssinatura: nenhuma academia para originalTransactionId ${originalTransactionId}`
     );
     return;
+  }
+
+  // Reembolso ou expiração de uma transação já substituída (ex.: o período
+  // anterior a um upgrade) não mexe no plano atual.
+  if (transacaoEmMs) {
+    const atual = (await db.doc(`academias/${academiaId}`).get()).data() || {};
+    if (transacaoEmMs < Date.parse(atual.plano_transacao_em)) {
+      logger.info(
+        `rotearNotificacaoAssinatura: ${notificationType} de transação antiga ignorado (academia ${academiaId})`
+      );
+      return;
+    }
   }
 
   switch (notificationType) {
@@ -463,6 +606,7 @@ async function rotearNotificacaoAssinatura({
         transactionId,
         originalTransactionId,
         renovacaoAutomatica,
+        transacaoEmMs,
         origemEvento,
       });
       break;
@@ -481,6 +625,9 @@ async function rotearNotificacaoAssinatura({
     case "GRACE_PERIOD_EXPIRED":
     case "EXPIRED":
       await revogarAssinatura({ academiaId, status: "expirado", plataforma, origemEvento });
+      break;
+    case "ON_HOLD":
+      await revogarAssinatura({ academiaId, status: "suspenso", origemEvento });
       break;
     case "REFUND":
     case "REVOKE":
@@ -530,6 +677,7 @@ async function processarNotificacaoApple(decoded, appAppleId, origemEvento = "we
     expiresAtMs: transacao.expiresDate,
     transactionId: transacao.transactionId,
     renovacaoAutomatica,
+    transacaoEmMs: transacao.purchaseDate,
     origemEvento,
   });
 }
@@ -541,7 +689,10 @@ const SUBSCRIPTION_STATE_PARA_NOTIFICATION_TYPE = {
   SUBSCRIPTION_STATE_ACTIVE: "DID_RENEW",
   SUBSCRIPTION_STATE_CANCELED: "DID_CHANGE_RENEWAL_STATUS",
   SUBSCRIPTION_STATE_IN_GRACE_PERIOD: "DID_FAIL_TO_RENEW",
-  SUBSCRIPTION_STATE_ON_HOLD: "DID_FAIL_TO_RENEW",
+  // Suspensão de conta: a cobrança falhou e a carência acabou. A Google
+  // manda retirar o acesso; volta com o próximo SUBSCRIPTION_STATE_ACTIVE.
+  // "ON_HOLD" não existe nas notificações da Apple.
+  SUBSCRIPTION_STATE_ON_HOLD: "ON_HOLD",
   SUBSCRIPTION_STATE_EXPIRED: "EXPIRED",
   SUBSCRIPTION_STATE_REVOKED: "REVOKE",
   // Google permite o assinante pausar a assinatura (fica sem cobrar e sem
@@ -553,8 +704,30 @@ const SUBSCRIPTION_STATE_PARA_NOTIFICATION_TYPE = {
 
 async function processarNotificacaoGooglePlay(purchaseToken, serviceAccountJson, origemEvento = "webhook") {
   const compra = await verificarCompraAndroid(purchaseToken, serviceAccountJson);
-  const item = (compra.lineItems || [])[0];
-  const renovacaoAutomatica = !!item?.autoRenewingPlan?.autoRenewEnabled;
+  await aplicarCompraGoogle(purchaseToken, compra, origemEvento);
+}
+
+// Estados em que uma compra nova pode assumir o lugar da anterior.
+const ESTADOS_ANDROID_COM_ACESSO = new Set([
+  "SUBSCRIPTION_STATE_ACTIVE",
+  "SUBSCRIPTION_STATE_CANCELED",
+  "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
+]);
+
+const renovaNoGoogle = (item) =>
+  !!item?.autoRenewingPlan?.autoRenewEnabled || !!item?.deferredItemReplacement;
+
+const dadosDaCompraAndroid = (item, compra) => ({
+  productId: item?.productId,
+  plataforma: "android",
+  ambiente: compra.testPurchase ? "sandbox" : "production",
+  expiresAtMs: item?.expiryTime ? new Date(item.expiryTime).getTime() : 0,
+  transactionId: item?.latestSuccessfulOrderId || null,
+});
+
+async function aplicarCompraGoogle(purchaseToken, compra, origemEvento = "webhook") {
+  const item = itemVigenteGoogle(compra.lineItems);
+  const renovacaoAutomatica = renovaNoGoogle(item);
   const notificationType =
     SUBSCRIPTION_STATE_PARA_NOTIFICATION_TYPE[compra.subscriptionState];
   if (!notificationType) {
@@ -563,6 +736,32 @@ async function processarNotificacaoGooglePlay(purchaseToken, serviceAccountJson,
     );
     return;
   }
+
+  // Troca de plano ou reassinatura gera um token novo. Se o app ainda não o
+  // registrou, a academia é encontrada pelo token anterior.
+  const anterior = compra.linkedPurchaseToken;
+  if (anterior && !(await buscarAcademiaPorOriginalTransactionId(purchaseToken))) {
+    const academiaId = await buscarAcademiaPorOriginalTransactionId(anterior);
+    const dados = dadosDaCompraAndroid(item, compra);
+    if (
+      !academiaId ||
+      !ESTADOS_ANDROID_COM_ACESSO.has(compra.subscriptionState) ||
+      !(dados.expiresAtMs > Date.now())
+    ) {
+      return;
+    }
+    await processarAtivacaoAssinatura({
+      academiaId,
+      ...dados,
+      originalTransactionId: purchaseToken,
+      compraAnteriorId: anterior,
+      renovacaoAutomatica,
+      origemEvento,
+    });
+    // A ativação grava "ativo"; os outros estados são aplicados em seguida.
+    if (notificationType === "DID_RENEW") return;
+  }
+
   if (notificationType === "DID_CHANGE_RENEWAL_STATUS") {
     // Cancelado continua ativo até expirar — o roteamento só muda o status
     // de superfície, então não precisa dos dados de reativação.
@@ -580,13 +779,27 @@ async function processarNotificacaoGooglePlay(purchaseToken, serviceAccountJson,
   await rotearNotificacaoAssinatura({
     notificationType,
     originalTransactionId: purchaseToken,
-    productId: item?.productId,
-    plataforma: "android",
-    ambiente: compra.testPurchase ? "sandbox" : "production",
-    expiresAtMs: item?.expiryTime ? new Date(item.expiryTime).getTime() : 0,
-    origemEvento,
-    transactionId: item?.latestSuccessfulOrderId || null,
+    ...dadosDaCompraAndroid(item, compra),
     renovacaoAutomatica,
+    origemEvento,
+  });
+}
+
+// Ativação pedida pelo app, com a compra já consultada na Google.
+async function ativarCompraAndroid({ academiaId, purchaseToken, compra }) {
+  if (ESTADOS_ANDROID_INVALIDOS.has(compra.subscriptionState)) {
+    throw new HttpsError("permission-denied", "Assinatura inválida.");
+  }
+  const item = itemVigenteGoogle(compra.lineItems);
+  if (!item) {
+    throw new HttpsError("permission-denied", "Assinatura sem item válido.");
+  }
+  return processarAtivacaoAssinatura({
+    academiaId,
+    ...dadosDaCompraAndroid(item, compra),
+    originalTransactionId: purchaseToken,
+    compraAnteriorId: compra.linkedPurchaseToken || null,
+    renovacaoAutomatica: renovaNoGoogle(item),
   });
 }
 
@@ -602,6 +815,7 @@ exports.ativarAssinaturaIOS = onCall(
     if (!academiaId || !jwsTransaction) {
       throw new HttpsError("invalid-argument", "Dados da compra incompletos.");
     }
+    await exigirEquipeDaAcademia(request.auth.uid, academiaId);
 
     let decoded, ambiente;
     try {
@@ -638,6 +852,7 @@ exports.ativarAssinaturaIOS = onCall(
       expiresAtMs: decoded.expiresDate,
       transactionId: decoded.transactionId,
       originalTransactionId: decoded.originalTransactionId,
+      transacaoEmMs: decoded.purchaseDate,
     });
   }
 );
@@ -646,6 +861,8 @@ const ESTADOS_ANDROID_INVALIDOS = new Set([
   "SUBSCRIPTION_STATE_EXPIRED",
   "SUBSCRIPTION_STATE_REVOKED",
   "SUBSCRIPTION_STATE_PENDING",
+  "SUBSCRIPTION_STATE_ON_HOLD",
+  "SUBSCRIPTION_STATE_PAUSED",
 ]);
 
 exports.ativarAssinaturaAndroid = onCall(
@@ -658,6 +875,7 @@ exports.ativarAssinaturaAndroid = onCall(
     if (!academiaId || !purchaseToken) {
       throw new HttpsError("invalid-argument", "Dados da compra incompletos.");
     }
+    await exigirEquipeDaAcademia(request.auth.uid, academiaId);
 
     let compra;
     try {
@@ -673,15 +891,12 @@ exports.ativarAssinaturaAndroid = onCall(
       );
     }
 
-    if (ESTADOS_ANDROID_INVALIDOS.has(compra.subscriptionState)) {
-      throw new HttpsError("permission-denied", "Assinatura inválida.");
-    }
-    const item = (compra.lineItems || [])[0];
-    if (!item) {
-      throw new HttpsError("permission-denied", "Assinatura sem item válido.");
-    }
-
-    if (compra.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING") {
+    const item = itemVigenteGoogle(compra.lineItems);
+    if (
+      item &&
+      !ESTADOS_ANDROID_INVALIDOS.has(compra.subscriptionState) &&
+      compra.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING"
+    ) {
       try {
         await confirmarCompraAndroid(
           purchaseToken,
@@ -698,16 +913,7 @@ exports.ativarAssinaturaAndroid = onCall(
       }
     }
 
-    return processarAtivacaoAssinatura({
-      academiaId,
-      productId: item.productId,
-      plataforma: "android",
-      ambiente: compra.testPurchase ? "sandbox" : "production",
-      expiresAtMs: item.expiryTime ? new Date(item.expiryTime).getTime() : 0,
-      transactionId: item.latestSuccessfulOrderId || null,
-      originalTransactionId: purchaseToken,
-      renovacaoAutomatica: !!item.autoRenewingPlan?.autoRenewEnabled,
-    });
+    return ativarCompraAndroid({ academiaId, purchaseToken, compra });
   }
 );
 
@@ -778,6 +984,8 @@ exports._internal = {
   rotearNotificacaoAssinatura,
   processarNotificacaoApple,
   processarNotificacaoGooglePlay,
+  aplicarCompraGoogle,
+  ativarCompraAndroid,
   verificarTransacaoApple,
   verificarCompraAndroid,
   confirmarCompraAndroid,

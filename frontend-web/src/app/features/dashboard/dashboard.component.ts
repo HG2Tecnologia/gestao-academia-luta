@@ -1,6 +1,7 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { OnboardingWizardComponent } from './onboarding-wizard/onboarding-wizard.component';
 import { FirebaseAuthService } from '../../core/services/firebase-auth.service';
 import { DashboardService, DashboardResumoDto, FrequenciaDiariaDto } from '../../core/services/dashboard.service';
 import { AlunoService } from '../../core/services/aluno.service';
@@ -12,13 +13,15 @@ import { ResumoFinanceiroDto, PagamentoDto } from '../../core/models/financeiro.
 import { dataLocalISO } from '../../core/utils/date.util';
 import { ModalidadeInitService } from '../../core/services/modalidade-init.service';
 import { ehProfessor } from '../../core/models/stored-user.model';
+import { FuncionarioService } from '../../core/services/funcionario.service';
+import { AcademiaService } from '../../core/services/academia.service';
 
 type FiltroPag = 'hoje' | 'semana' | 'mes';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, OnboardingWizardComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.css'],
 })
@@ -30,6 +33,8 @@ export class DashboardComponent implements OnInit {
   private readonly planoService = inject(PlanoService);
   private readonly financeiroService = inject(FinanceiroService);
   private readonly modalidadeInitService = inject(ModalidadeInitService);
+  private readonly funcionarioService = inject(FuncionarioService);
+  private readonly academiaService = inject(AcademiaService);
 
   /** Como no app: Professor não vê financeiro nem os dados gerais da academia. */
   readonly perfilProfessor = ehProfessor(this.authService.currentUser());
@@ -45,6 +50,11 @@ export class DashboardComponent implements OnInit {
 
   readonly temModalidades = signal(false);
   readonly temPlanos = signal(false);
+  readonly temProfessores = signal(false);
+  readonly wizardAberto = signal(false);
+  readonly wizardIndiceInicial = signal(0);
+  private readonly onboardingVisto = signal(false);
+  readonly onboardingConcluido = signal(false);
   /** Mensagem não-técnica — nunca expõe `chave`/`motivo` internos da pendência. */
   readonly avisoModalidadesPendentes = signal(false);
   /** 'pendente'/'erro' — recuperável com um clique, diferente de pendente_revisao (que não se resolve só tentando de novo). */
@@ -108,6 +118,14 @@ export class DashboardComponent implements OnInit {
       feito: this.temPlanos(),
     },
     {
+      id: 'professor',
+      titulo: 'Convide um professor',
+      descricao: 'Cadastre quem vai dar aula — ou pule se por enquanto só você administra.',
+      link: '/app/funcionarios/novo',
+      linkLabel: 'Convidar professor',
+      feito: this.temProfessores(),
+    },
+    {
       id: 'turma',
       titulo: 'Monte uma turma',
       descricao: 'Agrupe alunos por modalidade, nível e horário.',
@@ -128,12 +146,53 @@ export class DashboardComponent implements OnInit {
   readonly setupCompleto = computed(() => this.passos().every(p => p.feito));
   readonly passosFeitos = computed(() => this.passos().filter(p => p.feito).length);
 
+  /** Banner de retomada: já viu o assistente, não concluiu, setup ainda incompleto, e o assistente não está aberto agora. */
+  readonly mostrarRetomada = computed(() =>
+    !this.perfilProfessor && !this.carregando() && !this.setupCompleto() &&
+    this.onboardingVisto() && !this.onboardingConcluido() && !this.wizardAberto(),
+  );
+
   readonly mesNomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   readonly mesAtual = new Date().getMonth();
 
   ngOnInit(): void {
     this.atualizar();
-    if (!this.perfilProfessor) this.verificarStatusModalidades();
+    if (!this.perfilProfessor) {
+      this.verificarStatusModalidades();
+      this.academiaService.getCurrent().subscribe({
+        next: (res) => {
+          const visto = res.dados?.onboardingBemVindoVisto === true;
+          this.onboardingVisto.set(visto);
+          this.onboardingConcluido.set(res.dados?.onboardingConcluido === true);
+          // Primeira vez: abre o assistente sozinho. Depois disso, só reabre se o Admin pedir (card de retomada).
+          this.wizardAberto.set(!visto);
+        },
+      });
+    }
+  }
+
+  /** Abre o assistente — do zero ou retomando no primeiro passo ainda pendente. */
+  abrirWizard(): void {
+    const indicePendente = this.passos().findIndex((p) => !p.feito);
+    this.wizardIndiceInicial.set(indicePendente === -1 ? 0 : indicePendente + 1); // +1 pois a etapa 0 é "boas-vindas"
+    this.wizardAberto.set(true);
+  }
+
+  /** Fechado antes do fim (pulou, ou saiu pra fazer uma ação real) — marca como visto, mas não como concluído. */
+  fecharWizard(): void {
+    this.wizardAberto.set(false);
+    if (!this.onboardingVisto()) {
+      this.onboardingVisto.set(true);
+      this.academiaService.marcarBemVindoVisto().subscribe({ error: () => {} });
+    }
+  }
+
+  /** Chegou ao fim do assistente e confirmou. */
+  concluirWizard(): void {
+    this.wizardAberto.set(false);
+    this.onboardingVisto.set(true);
+    this.onboardingConcluido.set(true);
+    this.academiaService.marcarOnboardingConcluido().subscribe({ error: () => {} });
   }
 
   /** Rebusca tudo da tela — os dados não são em tempo real. */
@@ -148,6 +207,9 @@ export class DashboardComponent implements OnInit {
     });
     this.planoService.listar().subscribe({
       next: (res) => this.temPlanos.set((res.dados?.length ?? 0) > 0),
+    });
+    this.funcionarioService.getProfessores().subscribe({
+      next: (res) => this.temProfessores.set((res.dados?.length ?? 0) > 0),
     });
     this.financeiroService.getResumo(this.anoAtual, this.mesAtualNum).subscribe({
       next: (res) => this.resumoFin.set(res.dados ?? null),

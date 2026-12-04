@@ -34,6 +34,20 @@ service cloud.firestore {
       return possuiPerfilNaAcademia(academiaId, ['Professor']);
     }
 
+    // Durante o teste (30 dias, ou `config/geral.trial_dias`) não há limite.
+    function diasDeTeste() {
+      let ref = /databases/$(database)/documents/config/geral;
+      let dias = exists(ref) ? get(ref).data.get('trial_dias', 30) : 30;
+      return dias is number && dias >= 1 ? int(dias) : 30;
+    }
+
+    // `criado_em` só é aceito do cliente como a hora do servidor, na criação.
+    function academiaEmTeste(academiaId) {
+      let dados = get(/databases/$(database)/documents/academias/$(academiaId)).data;
+      return dados.get('criado_em', null) is timestamp &&
+        request.time < dados.criado_em + duration.value(diasDeTeste(), 'd');
+    }
+
     // Plano gratuito: 1 turma ativa, 5 alunos ativos, 1 funcionário. Os
     // contadores (*_contagem) são mantidos pelas Cloud Functions
     // manterContagemTurmasAtivas/AlunosAtivos/Funcionarios — regra nenhuma
@@ -49,7 +63,8 @@ service cloud.firestore {
     function dentroDoLimiteGratuito(academiaId, campoContagem, limite) {
       return academiaEhPro(academiaId) ||
         get(/databases/$(database)/documents/academias/$(academiaId))
-          .data.get(campoContagem, 0) < limite;
+          .data.get(campoContagem, 0) < limite ||
+        academiaEmTeste(academiaId);
     }
 
     function isSelfRegisteredAcademyAccount(uid) {
@@ -109,9 +124,20 @@ service cloud.firestore {
       return ['plano_tipo', 'plano_expiracao', 'plano_produto_id',
               'plano_plataforma', 'plano_ambiente', 'plano_assinado_em',
               'plano_transaction_id', 'plano_original_transaction_id',
+              'plano_status', 'plano_origem', 'plano_renovacao_automatica',
+              'acesso_web', 'web_cortesia_ate', 'plano_transacao_em', 'criado_em',
               'cupom_base_plan_android', 'turmas_ativas_contagem',
               'alunos_ativos_contagem', 'funcionarios_contagem',
               'academia_parceira'];
+    }
+
+    // Academia nova nasce sem plano: app e web enviam só `plano_tipo: 0` e
+    // `criado_em` com a hora do servidor.
+    function nasceSemPlano() {
+      return request.resource.data.get('plano_tipo', 0) == 0 &&
+        request.resource.data.get('criado_em', request.time) == request.time &&
+        !request.resource.data.keys()
+          .hasAny(camposPlanoProtegidos().removeAll(['plano_tipo', 'criado_em']));
     }
 
     // Dados da academia — qualquer membro pode ler; escrita restrita por role
@@ -122,7 +148,8 @@ service cloud.firestore {
           .hasAny(camposPlanoProtegidos());
       allow delete: if false;
       allow create: if isAuth() &&
-        request.resource.data.created_by_uid == request.auth.uid;
+        request.resource.data.created_by_uid == request.auth.uid &&
+        nasceSemPlano();
     }
 
     // Permite criar o primeiro usuário Admin durante o registro da academia,
@@ -221,6 +248,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Log automático de auditoria (fase 1) — gerado pelas Cloud Functions
+    // `auditoria*` em `audit-log-functions.js` (triggers de Firestore em
+    // pagamentos/academias/usuarios/presencas), sempre via Admin SDK, que
+    // ignora estas regras. Sem leitura liberada nem pro Admin da própria
+    // academia nesta fase — só o desenvolvedor, pelo Console do Firebase
+    // (credenciais de owner do projeto, que também ignoram estas regras).
+    // Não confundir com `auditoria` acima, que É legível por Admin/Secretaria.
+    match /academias/{academiaId}/logs_auditoria/{doc} {
+      allow read, write: if false;
+    }
+
     // ============================================================
     // ⚠️ PROTEÇÃO DE _atribuicao — NÃO REMOVER NENHUM DOS DOIS BLOCOS
     // ABAIXO SEM OS DOIS JUNTOS, NUNCA UM SEM O OUTRO.
@@ -273,9 +311,14 @@ service cloud.firestore {
     // Resto: admin/secretaria gerencia tudo; membros leem
     // A exclusão de '_atribuicao' abaixo é a METADE 2/2 da proteção
     // descrita no bloco de aviso acima — não remover isoladamente.
+    // `logs_auditoria` entra na mesma exclusão de `_atribuicao` aqui — pelo
+    // MESMO motivo (ver o aviso acima): sem isto, o match genérico reabriria
+    // leitura (`pertenceAcademia`) e escrita (`isAdminOuSecretaria`) por
+    // cima do `allow read, write: if false` do bloco específico de
+    // `logs_auditoria`, já que regras sobrepostas combinam com OR.
     match /academias/{academiaId}/{colecao}/{doc} {
-      allow read: if colecao != '_atribuicao' && pertenceAcademia(academiaId);
-      allow write: if !(colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao']) &&
+      allow read: if colecao != '_atribuicao' && colecao != 'logs_auditoria' && pertenceAcademia(academiaId);
+      allow write: if !(colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao', 'logs_auditoria']) &&
         (isAdminOuSecretaria(academiaId) || isProfessor(academiaId));
     }
 

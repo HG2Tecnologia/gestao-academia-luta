@@ -1,0 +1,282 @@
+/* Tokens de ~/Downloads/sensei-manager-lp-kit-v2/PROMPT-CLAUDE.md — mesma
+   linguagem visual da landing page/login. Isolado do tema claro do
+   dashboard por trás: isso é uma sobreposição de tela cheia, não um reskin
+   da página. */
+.ow-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500; /* acima do botão flutuante de ajuda (.hw, z-index 9000) */
+  background: #101010;
+  color: #f5f5f5;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  display: flex;
+  flex-direction: column;
+  animation: ow-fade-in 0.2s ease-out;
+}
+
+@keyframes ow-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ow-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 24px 24px 32px;
+}
+
+/* Topo */
+.ow-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.ow-marca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #f5f5f5;
+}
+
+.ow-marca-emblema {
+  color: #d4a437;
+  font-size: 18px;
+}
+
+.ow-stepper {
+  display: flex;
+  gap: 6px;
+}
+
+.ow-step-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #303030;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.ow-step-dot.feito {
+  background: #d4a437;
+}
+
+.ow-step-dot.atual {
+  background: #f4b72e;
+  transform: scale(1.3);
+}
+
+.ow-pular {
+  background: transparent;
+  border: 1px solid #303030;
+  color: #b5b5b5;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.ow-pular:hover,
+.ow-pular:focus-visible {
+  border-color: #d4a437;
+  color: #f5f5f5;
+}
+
+/* Barra de progresso */
+.ow-barra {
+  height: 3px;
+  background: #191919;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.ow-barra-fill {
+  height: 100%;
+  background: #d4a437;
+  transition: width 0.25s ease;
+}
+
+/* Corpo */
+.ow-corpo {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 0;
+}
+
+.ow-conteudo {
+  max-width: 480px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.ow-icone-grande {
+  font-size: 56px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.ow-titulo {
+  font-size: 28px;
+  font-weight: 700;
+  color: #f5f5f5;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.ow-texto {
+  font-size: 16px;
+  line-height: 1.6;
+  color: #f5f5f5;
+  margin: 0;
+}
+
+.ow-texto-secundario {
+  color: #b5b5b5;
+  font-size: 15px;
+}
+
+.ow-gold {
+  color: #d4a437;
+}
+
+.ow-feito-msg {
+  color: #d4a437;
+  font-weight: 600;
+  margin-top: 8px;
+}
+
+.ow-dica {
+  color: #b5b5b5;
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.ow-passo-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 2px solid #303030;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 18px;
+  color: #b5b5b5;
+  margin-bottom: 8px;
+}
+
+.ow-passo-badge.feito {
+  border-color: #d4a437;
+  color: #d4a437;
+}
+
+.ow-btn-acao {
+  display: inline-block;
+  margin-top: 12px;
+  background: #f4b72e;
+  color: #101010;
+  font-weight: 700;
+  padding: 12px 24px;
+  border-radius: 10px;
+  text-decoration: none;
+  font-size: 15px;
+  transition: filter 0.15s ease;
+}
+
+.ow-btn-acao:hover,
+.ow-btn-acao:focus-visible {
+  filter: brightness(1.08);
+  outline: 2px solid #d4a437;
+  outline-offset: 2px;
+}
+
+/* Rodapé */
+.ow-rodape {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #191919;
+}
+
+.ow-btn-ghost {
+  background: transparent;
+  border: 1px solid #303030;
+  color: #f5f5f5;
+  border-radius: 10px;
+  padding: 11px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.ow-btn-ghost:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ow-btn-ghost:not(:disabled):hover,
+.ow-btn-ghost:not(:disabled):focus-visible {
+  border-color: #d4a437;
+}
+
+.ow-btn-primario {
+  background: #f4b72e;
+  color: #101010;
+  border: none;
+  border-radius: 10px;
+  padding: 11px 24px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.ow-btn-primario:hover,
+.ow-btn-primario:focus-visible {
+  filter: brightness(1.08);
+  outline: 2px solid #d4a437;
+  outline-offset: 2px;
+}
+
+/* Mobile: tela cheia prioriza o conteúdo, menos respiro */
+@media (max-width: 520px) {
+  .ow-shell {
+    padding: 16px 16px 20px;
+  }
+  .ow-marca-nome {
+    display: none;
+  }
+  .ow-titulo {
+    font-size: 22px;
+  }
+  .ow-texto {
+    font-size: 14px;
+  }
+  .ow-icone-grande {
+    font-size: 44px;
+  }
+}

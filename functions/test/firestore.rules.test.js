@@ -3,6 +3,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const firebase = require("firebase/compat/app");
+require("firebase/compat/firestore");
 const {
   assertFails,
   assertSucceeds,
@@ -158,6 +160,31 @@ test("nem o Admin da academia lê ou escreve a subcoleção _atribuicao pelo cli
   );
   await assertFails(
     firestore.doc("academias/academy-fixture/_atribuicao/dados").set({ utm_source: "forjado" }),
+  );
+});
+
+test("nem o Admin da academia lê ou escreve o log automático de auditoria (logs_auditoria) pelo cliente", async () => {
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("usuariosFirebase/admin-logs-fixture").set({
+      schemaVersion: 2,
+      academiaId: "academy-fixture",
+      perfil: "Admin",
+      academy_ids: ["academy-fixture"],
+      roles_by_academy: { "academy-fixture": ["Admin"] },
+    });
+    await context.firestore().doc("academias/academy-fixture/logs_auditoria/log-1").set({
+      colecao: "pagamentos",
+      documento_id: "pagamento-1",
+      tipo_mudanca: "update",
+    });
+  });
+  const firestore = environment.authenticatedContext("admin-logs-fixture").firestore();
+
+  await assertFails(
+    firestore.doc("academias/academy-fixture/logs_auditoria/log-1").get(),
+  );
+  await assertFails(
+    firestore.doc("academias/academy-fixture/logs_auditoria/log-1").set({ tipo_mudanca: "forjado" }),
   );
 });
 
@@ -394,7 +421,10 @@ test("regressão: se a exclusão de _atribuicao sumir do match genérico, o aces
   // Normaliza CRLF (checkout no Windows), senão os trechos substituídos abaixo não casam.
   const rulesOriginais = fs.readFileSync(rulesPath, "utf8").replace(/\r\n/g, "\n");
   const rulesRegredidas = rulesOriginais
-    .replace("colecao != '_atribuicao' && pertenceAcademia(academiaId)", "pertenceAcademia(academiaId)")
+    .replace(
+      "colecao != '_atribuicao' && colecao != 'logs_auditoria' && pertenceAcademia(academiaId)",
+      "colecao != 'logs_auditoria' && pertenceAcademia(academiaId)",
+    )
     .replace("colecao in ['usuarios', 'funcionarios', '_atribuicao']", "colecao in ['usuarios', 'funcionarios']");
 
   // Confirma que a substituição realmente mudou o texto (senão o teste
@@ -434,4 +464,168 @@ test("regressão: se a exclusão de _atribuicao sumir do match genérico, o aces
   } finally {
     await ambienteRegredido.cleanup();
   }
+});
+
+test("regressão: se a exclusão de logs_auditoria sumir do match genérico, o acesso REABRE", async () => {
+  // Mesmo espírito dos dois testes de regressão de `_atribuicao` acima —
+  // prova que o bloco específico `allow read, write: if false` de
+  // `logs_auditoria`, sozinho, não basta sem a exclusão no match genérico.
+  const rulesPath = path.join(__dirname, "..", "..", "scripts", "migrate-firestore", "firestore.rules");
+  const rulesOriginais = fs.readFileSync(rulesPath, "utf8").replace(/\r\n/g, "\n");
+  const rulesRegredidas = rulesOriginais
+    .replace(
+      "colecao != '_atribuicao' && colecao != 'logs_auditoria' && pertenceAcademia(academiaId)",
+      "colecao != '_atribuicao' && pertenceAcademia(academiaId)",
+    )
+    .replace(
+      "colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao', 'logs_auditoria']",
+      "colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao']",
+    );
+
+  if (rulesRegredidas === rulesOriginais) {
+    throw new Error("A regressão simulada não alterou o arquivo de regras — teste inválido.");
+  }
+
+  const projectIdRegressao = "sensei-manager-test-regressao-logs";
+  const ambienteRegredido = await initializeTestEnvironment({
+    projectId: projectIdRegressao,
+    firestore: {
+      host: "127.0.0.1",
+      port: 8080,
+      rules: rulesRegredidas,
+    },
+  });
+
+  try {
+    await ambienteRegredido.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc("usuariosFirebase/admin-regressao-logs").set({
+        schemaVersion: 2,
+        academiaId: "academy-fixture",
+        perfil: "Admin",
+        academy_ids: ["academy-fixture"],
+        roles_by_academy: { "academy-fixture": ["Admin"] },
+      });
+      await context.firestore().doc("academias/academy-fixture/logs_auditoria/log-1").set({
+        colecao: "pagamentos",
+      });
+    });
+    const firestore = ambienteRegredido.authenticatedContext("admin-regressao-logs").firestore();
+
+    await assertSucceeds(firestore.doc("academias/academy-fixture/logs_auditoria/log-1").get());
+  } finally {
+    await ambienteRegredido.cleanup();
+  }
+});
+
+async function adminDaFixture(uid) {
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc(`usuariosFirebase/${uid}`).set({
+      schemaVersion: 2,
+      academiaId: "academy-fixture",
+      perfil: "Admin",
+      academy_ids: ["academy-fixture"],
+      roles_by_academy: { "academy-fixture": ["Admin"] },
+    });
+  });
+  return environment.authenticatedContext(uid).firestore();
+}
+
+test("academia nova só nasce sem plano", async () => {
+  const uid = "creator-fixture";
+  const firestore = environment.authenticatedContext(uid).firestore();
+  const base = { nome: "Nova", created_by_uid: uid };
+
+  await assertSucceeds(firestore.doc("academias/nova-zero").set({ ...base, plano_tipo: 0 }));
+  await assertSucceeds(firestore.doc("academias/nova-sem-campo").set(base));
+
+  const proibidos = [
+    { plano_tipo: 1 },
+    { plano_tipo: 0, plano_status: "periodo_carencia" },
+    { plano_tipo: 0, plano_origem: "cortesia" },
+    { plano_tipo: 0, plano_expiracao: "2099-01-01T00:00:00.000Z" },
+    { plano_tipo: 0, plano_original_transaction_id: "alheia" },
+    { plano_tipo: 0, acesso_web: true },
+    { plano_tipo: 0, alunos_ativos_contagem: -100 },
+  ];
+  for (const [i, extra] of proibidos.entries()) {
+    await assertFails(firestore.doc(`academias/nova-proibida-${i}`).set({ ...base, ...extra }));
+  }
+});
+
+test("Admin não altera situação, origem, renovação nem acesso ao web", async () => {
+  const firestore = await adminDaFixture("admin-campos-novos");
+  for (const campos of [
+    { plano_status: "periodo_carencia" },
+    { plano_origem: "cortesia" },
+    { plano_renovacao_automatica: true },
+    { acesso_web: true },
+  ]) {
+    await assertFails(firestore.doc("academias/academy-fixture").update(campos));
+  }
+  await assertSucceeds(firestore.doc("academias/academy-fixture").update({ nome: "Novo nome" }));
+});
+
+test("cliente não lê nem grava o vínculo de assinaturas", async () => {
+  const firestore = await adminDaFixture("admin-vinculo");
+  await assertFails(firestore.doc("vinculos_assinatura/x").get());
+  await assertFails(firestore.doc("vinculos_assinatura/x").set({ academiaId: "academy-fixture" }));
+});
+
+// ── Teste de 30 dias ────────────────────────────────────────────────────────
+
+const DIA = 24 * 60 * 60 * 1000;
+
+async function academiaNoLimite(criadaHaDias, trialDias) {
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc("academias/academy-fixture").update({
+      criado_em: new Date(Date.now() - criadaHaDias * DIA),
+      alunos_ativos_contagem: 5,
+      turmas_ativas_contagem: 1,
+      funcionarios_contagem: 1,
+    });
+    if (trialDias !== undefined) {
+      await db.doc("config/geral").set({ trial_dias: trialDias });
+    }
+  });
+  const db = await adminDaFixture(`admin-teste-${criadaHaDias}-${trialDias}`);
+  return [
+    () => db.doc("academias/academy-fixture/usuarios/aluno-extra").set({ perfil: 3, ativo: true }),
+    () => db.doc("academias/academy-fixture/turmas/turma-extra").set({ ativo: true }),
+    () => db.doc("academias/academy-fixture/funcionarios/func-extra").set({ nome: "Extra" }),
+  ];
+}
+
+test("durante o teste não há limite de alunos, turmas ou funcionários", async () => {
+  for (const criar of await academiaNoLimite(10)) await assertSucceeds(criar());
+});
+
+test("terminado o teste, os limites do grátis voltam a valer", async () => {
+  for (const criar of await academiaNoLimite(31)) await assertFails(criar());
+});
+
+test("config/geral.trial_dias aumenta o prazo do teste", async () => {
+  for (const criar of await academiaNoLimite(40, 60)) await assertSucceeds(criar());
+});
+
+test("config/geral.trial_dias inválido volta aos 30 dias", async () => {
+  for (const criar of await academiaNoLimite(31, 0)) await assertFails(criar());
+});
+
+test("cliente não escolhe a data de criação da academia", async () => {
+  const uid = "creator-data";
+  const db = environment.authenticatedContext(uid).firestore();
+  const base = { nome: "Nova", created_by_uid: uid, plano_tipo: 0 };
+  await assertSucceeds(
+    db.doc("academias/nova-hora-servidor").set({
+      ...base, criado_em: firebase.firestore.FieldValue.serverTimestamp(),
+    })
+  );
+  await assertFails(
+    db.doc("academias/nova-data-futura").set({ ...base, criado_em: new Date(Date.now() + 365 * DIA) })
+  );
+
+  const admin = await adminDaFixture("admin-criado-em");
+  await assertFails(admin.doc("academias/academy-fixture").update({ criado_em: new Date() }));
+  await assertFails(admin.doc("academias/academy-fixture").update({ web_cortesia_ate: new Date() }));
 });
