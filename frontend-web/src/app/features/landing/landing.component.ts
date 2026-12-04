@@ -51,7 +51,7 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly faqItems = [
     {
       q: 'Como funciona o período grátis?',
-      a: '30 dias com tudo liberado, inclusive o sistema web, sem cartão de crédito. Ao final, você assina pelo app o Sensei PRO (app) ou o Black Belt (app + web), ou continua no Grátis (até 5 alunos, 1 turma e 1 funcionário).',
+      a: '30 dias com o Black Belt completo liberado — app e sistema web, sem limites, sem cartão de crédito. Ao final do período, você assina pelo app o Sensei PRO (só app) ou o Black Belt (app + web) para continuar usando; sem assinatura, o acesso é bloqueado.',
     },
     {
       q: 'Posso migrar minha planilha de alunos?',
