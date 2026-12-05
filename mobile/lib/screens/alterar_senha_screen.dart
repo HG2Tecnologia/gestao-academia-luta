@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../core/theme/context_ext.dart';
 import '../core/biometric_auth_service.dart';
+import '../core/password_policy.dart';
+import '../core/password_requirements_checklist.dart';
 import '../l10n/app_localizations.dart';
 
 class AlterarSenhaScreen extends StatefulWidget {
@@ -22,6 +24,13 @@ class _AlterarSenhaScreenState extends State<AlterarSenhaScreen> {
   bool _ocultarAtual = true;
   bool _ocultarNova = true;
   bool _ocultarConfirmar = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _novaCtrl.addListener(() => setState(() {}));
+    _confirmarCtrl.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -184,12 +193,14 @@ class _AlterarSenhaScreenState extends State<AlterarSenhaScreen> {
                 ocultar: _ocultarNova,
                 onToggle: () => setState(() => _ocultarNova = !_ocultarNova),
                 validator: (v) {
-                  if (v == null || v.isEmpty) return l.commonRequiredField;
-                  if (v.length < 6) return l.changePwErrMinLength;
-                  if (v == _atualCtrl.text) return l.changePwMustBeDifferent;
-                  return null;
+                  if (v == _atualCtrl.text && v != null && v.isNotEmpty) {
+                    return l.changePwMustBeDifferent;
+                  }
+                  return PasswordPolicy.validator(v, l10n: l);
                 },
               ),
+              const SizedBox(height: 8),
+              PasswordRequirementsChecklist(senha: _novaCtrl.text),
               const SizedBox(height: 20),
               _label(context, l.changePwConfirmLabel),
               const SizedBox(height: 6),
@@ -199,6 +210,7 @@ class _AlterarSenhaScreenState extends State<AlterarSenhaScreen> {
                 ocultar: _ocultarConfirmar,
                 onToggle: () =>
                     setState(() => _ocultarConfirmar = !_ocultarConfirmar),
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 validator: (v) {
                   if (v == null || v.isEmpty) return l.commonRequiredField;
                   if (v != _novaCtrl.text) return l.changePwErrMismatch;
@@ -261,6 +273,7 @@ class _SenhaField extends StatelessWidget {
     required this.ocultar,
     required this.onToggle,
     required this.validator,
+    this.autovalidateMode,
   });
 
   final TextEditingController controller;
@@ -268,6 +281,7 @@ class _SenhaField extends StatelessWidget {
   final bool ocultar;
   final VoidCallback onToggle;
   final String? Function(String?)? validator;
+  final AutovalidateMode? autovalidateMode;
 
   @override
   Widget build(BuildContext context) {
@@ -275,6 +289,7 @@ class _SenhaField extends StatelessWidget {
       controller: controller,
       obscureText: ocultar,
       validator: validator,
+      autovalidateMode: autovalidateMode,
       style: TextStyle(color: context.c.onSurface, fontSize: 15),
       decoration: InputDecoration(
         hintText: hint,

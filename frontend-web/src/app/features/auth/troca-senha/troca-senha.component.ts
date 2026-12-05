@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { FirebaseAuthService } from '../../../core/services/firebase-auth.service';
+import { PasswordRequirementsComponent } from '../../../shared/components/password-requirements/password-requirements.component';
+import { senhaForte } from '../../../shared/password-policy';
 
 /**
  * Espelho de `troca_senha_obrigatoria_screen.dart`: quem entra com senha
@@ -11,7 +13,7 @@ import { FirebaseAuthService } from '../../../core/services/firebase-auth.servic
 @Component({
   selector: 'app-troca-senha',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PasswordRequirementsComponent],
   template: `
     <main class="pagina">
       <form class="form-card cartao" (ngSubmit)="concluir()">
@@ -23,6 +25,7 @@ import { FirebaseAuthService } from '../../../core/services/firebase-auth.servic
         <div class="form-group">
           <label class="form-label" for="nova">Nova senha</label>
           <input id="nova" name="nova" type="password" class="form-input" autocomplete="new-password" [(ngModel)]="nova" />
+          <app-password-requirements [senha]="nova" />
         </div>
         <div class="form-group">
           <label class="form-label" for="confirmar">Confirme a nova senha</label>
@@ -54,7 +57,7 @@ export class TrocaSenhaComponent {
 
   async concluir(): Promise<void> {
     if (!this.nova || !this.confirmar) { this.erro.set('Campo obrigatório.'); return; }
-    if (this.nova.length < 6) { this.erro.set('Mínimo de 6 caracteres.'); return; }
+    if (!senhaForte(this.nova)) { this.erro.set('A senha não atende aos critérios de segurança listados abaixo.'); return; }
     if (this.nova !== this.confirmar) { this.erro.set('As senhas não coincidem.'); return; }
     this.salvando.set(true);
     this.erro.set('');

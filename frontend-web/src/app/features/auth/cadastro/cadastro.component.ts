@@ -13,6 +13,8 @@ import { FirebaseAuthService } from '../../../core/services/firebase-auth.servic
 import { AnalyticsService } from '../../../core/services/analytics.service';
 import { AttributionService } from '../../../core/services/attribution.service';
 import { AuthBrandPanelComponent } from '../auth-brand-panel/auth-brand-panel.component';
+import { PasswordRequirementsComponent } from '../../../shared/components/password-requirements/password-requirements.component';
+import { senhaForteValidator } from '../../../shared/password-policy';
 
 function senhasIguaisValidator(group: AbstractControl): ValidationErrors | null {
   const senha = group.get('senha')?.value;
@@ -29,7 +31,7 @@ function telefoneComDddValidator(control: AbstractControl): ValidationErrors | n
 @Component({
   selector: 'app-cadastro',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, AuthBrandPanelComponent],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, AuthBrandPanelComponent, PasswordRequirementsComponent],
   templateUrl: './cadastro.component.html',
   styleUrls: ['./cadastro.component.css'],
 })
@@ -70,7 +72,7 @@ export class CadastroComponent implements OnInit {
       }),
       senha: new FormControl('', {
         nonNullable: true,
-        validators: [Validators.required, Validators.minLength(8)],
+        validators: [Validators.required, senhaForteValidator],
       }),
       confirmarSenha: new FormControl('', {
         nonNullable: true,

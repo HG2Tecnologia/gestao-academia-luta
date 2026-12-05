@@ -599,7 +599,8 @@ class AppLocalizationsPt extends AppLocalizations {
   String get changePwTitle => 'Alterar Senha';
 
   @override
-  String get changePwHint => 'Use no mínimo 6 caracteres com letras e números.';
+  String get changePwHint =>
+      'Use no mínimo 8 caracteres, com maiúscula, minúscula, número e caractere especial.';
 
   @override
   String get changePwCurrentLabel => 'Senha atual';
@@ -624,7 +625,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'A nova senha deve ser diferente da atual';
 
   @override
-  String get changePwErrMinLength => 'Mínimo 6 caracteres';
+  String get changePwErrMinLength => 'Mínimo 8 caracteres';
 
   @override
   String get changePwErrMismatch => 'As senhas não coincidem';
@@ -640,6 +641,23 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get changePwErrGeneric => 'Erro ao alterar senha. Tente novamente.';
+
+  @override
+  String passwordReqMinLength(int count) {
+    return 'Mínimo $count caracteres';
+  }
+
+  @override
+  String get passwordReqUppercase => 'Uma letra maiúscula';
+
+  @override
+  String get passwordReqLowercase => 'Uma letra minúscula';
+
+  @override
+  String get passwordReqNumber => 'Um número';
+
+  @override
+  String get passwordReqSpecialChar => 'Um caractere especial (ex: !@#%)';
 
   @override
   String get tsoTitle => 'Defina sua senha definitiva';

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth_storage.dart';
 import '../../core/firebase_identity_service.dart';
+import '../../core/password_policy.dart';
+import '../../core/password_requirements_checklist.dart';
 import '../../core/theme/context_ext.dart';
 
 /// Exibida quando um Admin/Secretaria redefiniu a senha desta conta
@@ -25,6 +27,13 @@ class _TrocaSenhaObrigatoriaScreenState
   bool _ocultarConfirmar = true;
   bool _salvando = false;
   String? _erro;
+
+  @override
+  void initState() {
+    super.initState();
+    _novaCtrl.addListener(() => setState(() {}));
+    _confirmarCtrl.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -155,13 +164,10 @@ class _TrocaSenhaObrigatoriaScreenState
                       ocultar: _ocultarNova,
                       onToggle: () =>
                           setState(() => _ocultarNova = !_ocultarNova),
-                      validator: (v) {
-                        if (v == null || v.isEmpty)
-                          return l.commonRequiredField;
-                        if (v.length < 6) return l.commonMinChars(6);
-                        return null;
-                      },
+                      validator: (v) => PasswordPolicy.validator(v, l10n: l),
                     ),
+                    const SizedBox(height: 8),
+                    PasswordRequirementsChecklist(senha: _novaCtrl.text),
                     const SizedBox(height: 14),
                     _SenhaField(
                       controller: _confirmarCtrl,
@@ -170,6 +176,7 @@ class _TrocaSenhaObrigatoriaScreenState
                       onToggle: () => setState(
                         () => _ocultarConfirmar = !_ocultarConfirmar,
                       ),
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
                       validator: (v) {
                         if (v == null || v.isEmpty)
                           return l.commonRequiredField;
@@ -240,6 +247,7 @@ class _SenhaField extends StatelessWidget {
     required this.ocultar,
     required this.onToggle,
     required this.validator,
+    this.autovalidateMode,
   });
 
   final TextEditingController controller;
@@ -247,6 +255,7 @@ class _SenhaField extends StatelessWidget {
   final bool ocultar;
   final VoidCallback onToggle;
   final String? Function(String?) validator;
+  final AutovalidateMode? autovalidateMode;
 
   @override
   Widget build(BuildContext context) {
@@ -254,6 +263,7 @@ class _SenhaField extends StatelessWidget {
       controller: controller,
       obscureText: ocultar,
       validator: validator,
+      autovalidateMode: autovalidateMode,
       style: TextStyle(color: context.c.onSurface, fontSize: 15),
       decoration: InputDecoration(
         hintText: hint,

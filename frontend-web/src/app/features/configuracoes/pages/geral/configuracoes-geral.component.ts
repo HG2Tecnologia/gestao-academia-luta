@@ -7,11 +7,13 @@ import { AcademiaService } from '../../../../core/services/academia.service';
 import { FirebaseAuthService } from '../../../../core/services/firebase-auth.service';
 import { UsuarioService, MeuPerfilDto } from '../../../../core/services/usuario.service';
 import { AcademiaDto, UpdateAcademiaConfigRequest } from '../../../../core/models/academia.model';
+import { senhaForteValidator } from '../../../../shared/password-policy';
+import { PasswordRequirementsComponent } from '../../../../shared/components/password-requirements/password-requirements.component';
 
 @Component({
   selector: 'app-configuracoes-geral',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, PasswordRequirementsComponent],
   templateUrl: './configuracoes-geral.component.html',
 })
 export class ConfiguracoesGeralComponent implements OnInit {
@@ -53,7 +55,7 @@ export class ConfiguracoesGeralComponent implements OnInit {
 
   readonly formSenha = this.fb.group({
     senhaAtual: ['', Validators.required],
-    novaSenha: ['', [Validators.required, Validators.minLength(6)]],
+    novaSenha: ['', [Validators.required, senhaForteValidator]],
     confirmarSenha: ['', Validators.required],
   });
 

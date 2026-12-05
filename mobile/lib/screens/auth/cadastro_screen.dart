@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/auth_storage.dart';
 import '../../core/constants.dart';
 import '../../core/firestore_service.dart';
+import '../../core/password_policy.dart';
+import '../../core/password_requirements_checklist.dart';
 
 class _PhoneMaskFormatter extends TextInputFormatter {
   static final _onlyDigits = RegExp(r'\D');
@@ -54,6 +56,12 @@ class _CadastroScreenState extends State<CadastroScreen> {
   bool _obscureSenha = true;
   bool _obscureConfirmar = true;
   String? _erro;
+
+  @override
+  void initState() {
+    super.initState();
+    _senhaCtrl.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -322,11 +330,12 @@ class _CadastroScreenState extends State<CadastroScreen> {
                   obscure: _obscureSenha,
                   onToggle: () =>
                       setState(() => _obscureSenha = !_obscureSenha),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Obrigatório';
-                    if (v.length < 6) return 'Mínimo 6 caracteres';
-                    return null;
-                  },
+                  validator: (v) => PasswordPolicy.validator(v),
+                ),
+                const SizedBox(height: 8),
+                PasswordRequirementsChecklist(
+                  senha: _senhaCtrl.text,
+                  useL10n: false,
                 ),
                 const SizedBox(height: 10),
                 _fieldSenha(
@@ -335,6 +344,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
                   obscure: _obscureConfirmar,
                   onToggle: () =>
                       setState(() => _obscureConfirmar = !_obscureConfirmar),
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   validator: (v) {
                     if (v == null || v.isEmpty) return 'Obrigatório';
                     if (v != _senhaCtrl.text) return 'As senhas não coincidem';
@@ -499,10 +509,12 @@ class _CadastroScreenState extends State<CadastroScreen> {
     required bool obscure,
     required VoidCallback onToggle,
     String? Function(String?)? validator,
+    AutovalidateMode? autovalidateMode,
   }) => TextFormField(
     controller: controller,
     obscureText: obscure,
     validator: validator,
+    autovalidateMode: autovalidateMode,
     style: TextStyle(color: kText1, fontSize: 15),
     decoration: InputDecoration(
       hintText: hint,

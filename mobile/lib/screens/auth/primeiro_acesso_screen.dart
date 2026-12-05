@@ -7,6 +7,8 @@ import '../../core/auth_storage.dart';
 import '../../core/constants.dart';
 import '../../core/firebase_identity_service.dart';
 import '../../core/firestore_service.dart';
+import '../../core/password_policy.dart';
+import '../../core/password_requirements_checklist.dart';
 import '../../core/phone_normalizer.dart';
 
 // ─── Formatter de telefone ────────────────────────────────────────────────────
@@ -74,6 +76,13 @@ class _PrimeiroAcessoScreenState extends State<PrimeiroAcessoScreen> {
 
   static final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+\.[a-zA-Z]{2,}$');
   bool get _isEmail => _buscaCtrl.text.contains('@');
+
+  @override
+  void initState() {
+    super.initState();
+    _senhaCtrl.addListener(() => setState(() {}));
+    _confirmCtrl.addListener(() => setState(() {}));
+  }
 
   void _voltarLogin() {
     final contexto = widget.contexto;
@@ -183,8 +192,9 @@ class _PrimeiroAcessoScreenState extends State<PrimeiroAcessoScreen> {
     final senha = _senhaCtrl.text;
     final confirm = _confirmCtrl.text;
 
-    if (senha.length < 6) {
-      setState(() => _erro = 'A senha deve ter pelo menos 6 caracteres.');
+    final erroSenha = PasswordPolicy.validator(senha);
+    if (erroSenha != null) {
+      setState(() => _erro = erroSenha);
       return;
     }
     if (senha != confirm) {
@@ -641,7 +651,7 @@ class _PrimeiroAcessoScreenState extends State<PrimeiroAcessoScreen> {
           obscureText: !_senhaVisivel,
           style: TextStyle(color: kText1, fontSize: 15),
           decoration: InputDecoration(
-            hintText: 'Mínimo 6 caracteres',
+            hintText: 'Crie uma senha forte',
             hintStyle: TextStyle(color: kText2),
             prefixIcon: Icon(Icons.lock_outline, color: kText2, size: 20),
             suffixIcon: IconButton(
@@ -674,6 +684,8 @@ class _PrimeiroAcessoScreenState extends State<PrimeiroAcessoScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 8),
+        PasswordRequirementsChecklist(senha: _senhaCtrl.text, useL10n: false),
         const SizedBox(height: 16),
         Text(
           'Confirmar senha',
@@ -724,6 +736,14 @@ class _PrimeiroAcessoScreenState extends State<PrimeiroAcessoScreen> {
             ),
           ),
         ),
+        if (_confirmCtrl.text.isNotEmpty &&
+            _confirmCtrl.text != _senhaCtrl.text) ...[
+          const SizedBox(height: 6),
+          Text(
+            'As senhas não coincidem',
+            style: TextStyle(color: kDanger, fontSize: 12),
+          ),
+        ],
         if (_erro != null) ...[const SizedBox(height: 16), _erroWidget(_erro!)],
         const SizedBox(height: 28),
         FilledButton(

@@ -74,9 +74,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final suportado = await BiometricAuthService.suportado();
     if (!mounted) return;
     setState(() => _biometriaDisponivel = suportado);
-    // Dispara o prompt nativo sozinho ao abrir a tela — o botão continua
-    // visível pra tentar de novo se a pessoa cancelar ou falhar.
-    if (suportado) _tentarBiometria();
+    // Só mostra o botão — não dispara o prompt nativo sozinho ao abrir a
+    // tela. Antes disso acontecia automaticamente e a pessoa acabava
+    // logando sem querer antes de conseguir ver a tela (ou escolher
+    // "Esqueci minha senha", trocar de conta etc.) — agora só tenta quando
+    // ela toca em "Entrar com Face ID"/"Entrar com a digital".
   }
 
   Future<void> _tentarBiometria() async {

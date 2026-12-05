@@ -594,7 +594,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get changePwHint =>
-      'Use at least 6 characters with letters and numbers.';
+      'Use at least 8 characters, with uppercase, lowercase, a number and a special character.';
 
   @override
   String get changePwCurrentLabel => 'Current password';
@@ -619,7 +619,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The new password must be different from the current one';
 
   @override
-  String get changePwErrMinLength => 'Minimum 6 characters';
+  String get changePwErrMinLength => 'Minimum 8 characters';
 
   @override
   String get changePwErrMismatch => 'Passwords don\'t match';
@@ -636,6 +636,23 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get changePwErrGeneric =>
       'Couldn\'t change the password. Please try again.';
+
+  @override
+  String passwordReqMinLength(int count) {
+    return 'At least $count characters';
+  }
+
+  @override
+  String get passwordReqUppercase => 'One uppercase letter';
+
+  @override
+  String get passwordReqLowercase => 'One lowercase letter';
+
+  @override
+  String get passwordReqNumber => 'One number';
+
+  @override
+  String get passwordReqSpecialChar => 'One special character (e.g. !@#%)';
 
   @override
   String get tsoTitle => 'Set your permanent password';

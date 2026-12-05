@@ -1133,7 +1133,7 @@ abstract class AppLocalizations {
   /// No description provided for @changePwHint.
   ///
   /// In pt, this message translates to:
-  /// **'Use no mínimo 6 caracteres com letras e números.'**
+  /// **'Use no mínimo 8 caracteres, com maiúscula, minúscula, número e caractere especial.'**
   String get changePwHint;
 
   /// No description provided for @changePwCurrentLabel.
@@ -1181,7 +1181,7 @@ abstract class AppLocalizations {
   /// No description provided for @changePwErrMinLength.
   ///
   /// In pt, this message translates to:
-  /// **'Mínimo 6 caracteres'**
+  /// **'Mínimo 8 caracteres'**
   String get changePwErrMinLength;
 
   /// No description provided for @changePwErrMismatch.
@@ -1213,6 +1213,36 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Erro ao alterar senha. Tente novamente.'**
   String get changePwErrGeneric;
+
+  /// No description provided for @passwordReqMinLength.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mínimo {count} caracteres'**
+  String passwordReqMinLength(int count);
+
+  /// No description provided for @passwordReqUppercase.
+  ///
+  /// In pt, this message translates to:
+  /// **'Uma letra maiúscula'**
+  String get passwordReqUppercase;
+
+  /// No description provided for @passwordReqLowercase.
+  ///
+  /// In pt, this message translates to:
+  /// **'Uma letra minúscula'**
+  String get passwordReqLowercase;
+
+  /// No description provided for @passwordReqNumber.
+  ///
+  /// In pt, this message translates to:
+  /// **'Um número'**
+  String get passwordReqNumber;
+
+  /// No description provided for @passwordReqSpecialChar.
+  ///
+  /// In pt, this message translates to:
+  /// **'Um caractere especial (ex: !@#%)'**
+  String get passwordReqSpecialChar;
 
   /// No description provided for @tsoTitle.
   ///
