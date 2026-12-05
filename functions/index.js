@@ -74,6 +74,7 @@ exports.ativarAssinaturaIOS = iapFunctions.ativarAssinaturaIOS;
 exports.ativarAssinaturaAndroid = iapFunctions.ativarAssinaturaAndroid;
 exports.webhookAppStoreNotifications = iapFunctions.webhookAppStoreNotifications;
 exports.webhookGooglePlayNotifications = iapFunctions.webhookGooglePlayNotifications;
+exports.vincularCompraAndroidManual = iapFunctions.vincularCompraAndroidManual;
 
 const iapReconciliation = require("./iap-reconciliation");
 exports.reconciliarAssinaturas = iapReconciliation.reconciliarAssinaturas;
