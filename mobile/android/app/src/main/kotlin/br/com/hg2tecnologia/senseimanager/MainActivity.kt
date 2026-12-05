@@ -1,5 +1,8 @@
 package br.com.hg2tecnologia.senseimanager
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FlutterFragmentActivity (não FlutterActivity) é exigência do plugin
+// local_auth no Android: o prompt nativo de biometria/digital precisa de uma
+// FragmentActivity por baixo.
+class MainActivity : FlutterFragmentActivity()

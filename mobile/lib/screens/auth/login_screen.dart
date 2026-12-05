@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth_storage.dart';
 import '../../core/appearance_controls.dart';
+import '../../core/biometric_auth_service.dart';
 import '../../core/theme/context_ext.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/firebase_identity_service.dart';
@@ -46,6 +48,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool get _isAcademia => widget.contexto == 'academia';
 
+  bool _biometriaDisponivel = false;
+  IconData get _iconeBiometria =>
+      Platform.isIOS ? Icons.face_rounded : Icons.fingerprint_rounded;
+  String get _labelBiometria =>
+      Platform.isIOS ? 'Entrar com Face ID' : 'Entrar com a digital';
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +63,61 @@ class _LoginScreenState extends State<LoginScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) context.pushReplacement('/boas-vindas');
       });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _prepararBiometria());
+    }
+  }
+
+  Future<void> _prepararBiometria() async {
+    final ativada = await BiometricAuthService.estaAtivada();
+    if (!ativada || !mounted) return;
+    final suportado = await BiometricAuthService.suportado();
+    if (!mounted) return;
+    setState(() => _biometriaDisponivel = suportado);
+    // Dispara o prompt nativo sozinho ao abrir a tela — o botão continua
+    // visível pra tentar de novo se a pessoa cancelar ou falhar.
+    if (suportado) _tentarBiometria();
+  }
+
+  Future<void> _tentarBiometria() async {
+    final credenciais = await BiometricAuthService.autenticar();
+    if (credenciais == null || !mounted) return;
+    _idCtrl.text = credenciais.$1;
+    _onIdChanged(credenciais.$1);
+    _senhaCtrl.text = credenciais.$2;
+    await _login();
+  }
+
+  /// Oferece ativar o login biométrico logo após uma autenticação manual
+  /// bem-sucedida — é o único momento em que a senha em texto puro ainda
+  /// está disponível (depois disso ela nunca mais é guardada em lugar
+  /// nenhum, só o token de sessão do Firebase).
+  Future<void> _ofertarAtivarBiometria(String identificador, String senha) async {
+    if (await BiometricAuthService.estaAtivada()) return;
+    if (!await BiometricAuthService.suportado()) return;
+    if (!mounted) return;
+    final ativar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(_iconeBiometria, color: context.c.primary),
+        title: Text(_labelBiometria),
+        content: const Text(
+          'Quer entrar mais rápido da próxima vez, sem digitar login e senha de novo?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Agora não'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Ativar'),
+          ),
+        ],
+      ),
+    );
+    if (ativar == true) {
+      await BiometricAuthService.ativar(identificador: identificador, senha: senha);
     }
   }
 
@@ -341,6 +404,9 @@ class _LoginScreenState extends State<LoginScreen> {
         context.go('/troca-senha-obrigatoria');
         return;
       }
+
+      await _ofertarAtivarBiometria(_idCtrl.text.trim(), senha);
+      if (!mounted) return;
 
       // 4. Navegar conforme perfil
       switch (perfilNome) {
@@ -727,6 +793,22 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: TextStyle(
                             color: context.c.onSurfaceVariant,
                             fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (_biometriaDisponivel) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _loading ? null : () => _tentarBiometria(),
+                        icon: Icon(_iconeBiometria),
+                        label: Text(_labelBiometria),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: context.c.primary,
+                          side: BorderSide(color: context.c.primary),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                       ),

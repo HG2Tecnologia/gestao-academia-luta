@@ -7,6 +7,7 @@ import '../../core/plan_service.dart';
 import '../../core/appearance_controls.dart';
 import '../shared/avisos_historico_screen.dart';
 import '../../core/onboarding_service.dart';
+import '../../core/biometric_auth_service.dart';
 import '../../core/theme/context_ext.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/drawer_helper.dart';
@@ -32,11 +33,33 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
   String? _userId;
   bool _isFuncionario = false;
   List<Map<String, dynamic>> _perfis = [];
+  bool _biometriaAtivada = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    BiometricAuthService.estaAtivada().then((v) {
+      if (mounted) setState(() => _biometriaAtivada = v);
+    });
+  }
+
+  Future<void> _desativarBiometria() async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Desativar login biométrico?'),
+        content: const Text('Na próxima vez você vai precisar digitar login e senha de novo.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Desativar')),
+        ],
+      ),
+    );
+    if (confirmar == true) {
+      await BiometricAuthService.desativar();
+      if (mounted) setState(() => _biometriaAtivada = false);
+    }
   }
 
   Future<void> _load() async {
@@ -312,6 +335,33 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
                     const AvisosMenuTile(),
                     const SizedBox(height: 12),
                     const OnboardingMenuTile(perfilRaw: 'Professor'),
+                    if (_biometriaAtivada) ...[
+                      const SizedBox(height: 12),
+                      Material(
+                        color: context.c.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: _desativarBiometria,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                            child: Row(
+                              children: [
+                                Icon(Icons.fingerprint_rounded, size: 20, color: context.sem.goldOnSurface),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Desativar login por Face ID/digital',
+                                    style: TextStyle(color: context.c.onSurface, fontSize: 15, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                Icon(Icons.chevron_right_rounded, size: 20, color: context.c.onSurfaceVariant),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
 
                     const SizedBox(height: 32),
 

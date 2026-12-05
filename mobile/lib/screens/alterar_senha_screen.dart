@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../core/theme/context_ext.dart';
+import '../core/biometric_auth_service.dart';
 import '../l10n/app_localizations.dart';
 
 class AlterarSenhaScreen extends StatefulWidget {
@@ -46,6 +47,15 @@ class _AlterarSenhaScreenState extends State<AlterarSenhaScreen> {
       );
       await user.reauthenticateWithCredential(credential);
       await user.updatePassword(_novaCtrl.text);
+
+      // Senha salva pro login biométrico ficaria desatualizada (e passaria
+      // a falhar em silêncio) se não for atualizada junto.
+      if (await BiometricAuthService.estaAtivada()) {
+        await BiometricAuthService.ativar(
+          identificador: user.email!,
+          senha: _novaCtrl.text,
+        );
+      }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

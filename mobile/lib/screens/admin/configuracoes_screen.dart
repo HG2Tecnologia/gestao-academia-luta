@@ -18,6 +18,7 @@ import '../../core/plan_service.dart';
 import '../../core/pro_gate.dart';
 import '../shared/avisos_historico_screen.dart';
 import '../../core/onboarding_service.dart';
+import '../../core/biometric_auth_service.dart';
 import '../../core/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import 'modalidades_screen.dart';
@@ -68,11 +69,15 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
   bool _notifGraduacaoAtiva = false;
   int _notifGraduacaoPresencasMinimas = 40;
   bool _reconhecimentoFacialAtivo = false;
+  bool _biometriaAtivada = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    BiometricAuthService.estaAtivada().then((v) {
+      if (mounted) setState(() => _biometriaAtivada = v);
+    });
   }
 
   @override
@@ -546,6 +551,37 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
                                 );
                               },
                             ),
+                            if (_biometriaAtivada)
+                              _NavRow(
+                                icon: Icons.fingerprint_rounded,
+                                titulo: 'Login por Face ID/digital',
+                                subtitulo: 'Ativado neste aparelho — toque pra desativar',
+                                onTap: () async {
+                                  final confirmar = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Desativar login biométrico?'),
+                                      content: const Text(
+                                        'Na próxima vez você vai precisar digitar login e senha de novo.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.of(ctx).pop(false),
+                                          child: const Text('Cancelar'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () => Navigator.of(ctx).pop(true),
+                                          child: const Text('Desativar'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmar == true) {
+                                    await BiometricAuthService.desativar();
+                                    if (mounted) setState(() => _biometriaAtivada = false);
+                                  }
+                                },
+                              ),
                           ],
                         ),
                       );
