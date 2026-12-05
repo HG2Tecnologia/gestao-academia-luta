@@ -129,39 +129,81 @@ export class AcessoService {
   /**
    * Telefone/e-mail pertence a um cadastro de outra academia — nunca oferece
    * "vincular"/"sobrescrever" nesse caso (isso juntaria dados de empresas
-   * diferentes). Só explica e, se a outra academia deixou contato
-   * cadastrado, oferece abrir WhatsApp ou e-mail pra avisar.
+   * diferentes). Só explica e oferece dois jeitos de resolver: falar com a
+   * outra academia (que pode não responder) ou falar direto com a pessoa do
+   * telefone que se tentou cadastrar, perguntando se ela ainda treina lá.
    */
   private async avisarTelefoneEmOutraAcademia(details: {
-    academiaNome?: string; contatoEmail?: string; contatoTelefone?: string;
+    academiaNome?: string; contatoEmail?: string; contatoTelefone?: string; telefoneTentado?: string;
   }): Promise<void> {
-    const nome = details.academiaNome ? ` (${details.academiaNome})` : '';
+    const nomeSufixo = details.academiaNome ? ` (${details.academiaNome})` : '';
     const mensagem =
-      `Esse telefone ou e-mail já está cadastrado em outra academia${nome}. ` +
+      `Esse telefone ou e-mail já está cadastrado em outra academia${nomeSufixo}. ` +
       'É necessário inativar ou excluir esse cadastro lá antes de usá-lo aqui.';
 
-    const digitos = (details.contatoTelefone ?? '').replace(/\D/g, '');
-    const temWhatsapp = digitos.length >= 10 && digitos.length <= 13;
-    const temEmail = !!details.contatoEmail;
+    const digitosAcademia = (details.contatoTelefone ?? '').replace(/\D/g, '');
+    const temWhatsappAcademia = digitosAcademia.length >= 10 && digitosAcademia.length <= 13;
+    const temEmailAcademia = !!details.contatoEmail;
+    const temContatoAcademia = temWhatsappAcademia || temEmailAcademia;
 
-    if (!temWhatsapp && !temEmail) {
+    const digitosPessoa = (details.telefoneTentado ?? '').replace(/\D/g, '');
+    const temWhatsappPessoa = digitosPessoa.length >= 10 && digitosPessoa.length <= 13;
+
+    const abrirWhatsapp = (digitos: string, texto: string) => {
+      const comDdi = digitos.startsWith('55') ? digitos : `55${digitos}`;
+      window.open(`https://wa.me/${comDdi}?text=${encodeURIComponent(texto)}`, '_blank');
+    };
+
+    const contatarAcademia = () => {
+      const texto =
+        `Olá! Tentamos cadastrar o telefone ${details.telefoneTentado ?? ''} aqui na nossa academia, ` +
+        'mas o sistema indicou que esse contato já está vinculado a um cadastro de vocês. Poderiam ' +
+        'verificar e, se essa pessoa não for mais aluna(o) de vocês, inativar ou excluir esse cadastro ' +
+        'para conseguirmos liberar o acesso aqui? Obrigado!';
+      if (temWhatsappAcademia) {
+        abrirWhatsapp(digitosAcademia, texto);
+      } else if (temEmailAcademia) {
+        window.open(
+          `mailto:${details.contatoEmail}?subject=${encodeURIComponent('Telefone cadastrado em duas academias')}&body=${encodeURIComponent(texto)}`,
+          '_blank',
+        );
+      }
+    };
+
+    const contatarPessoa = () => {
+      const texto =
+        'Olá! Tentamos cadastrar você aqui na academia, mas esse telefone já está vinculado a um ' +
+        `cadastro em outra academia${nomeSufixo}. Para conseguirmos liberar seu acesso aqui, é necessário ` +
+        'que esse cadastro anterior seja removido ou inativado lá. Você ainda treina por lá? Qualquer ' +
+        'dúvida, é só chamar!';
+      abrirWhatsapp(digitosPessoa, texto);
+    };
+
+    if (!temContatoAcademia && !temWhatsappPessoa) {
       await this.dialog.alert(mensagem, { titulo: 'Telefone já está em outra academia' });
       return;
     }
 
-    const contato = await this.dialog.confirm(mensagem, {
+    if (temContatoAcademia && temWhatsappPessoa) {
+      const escolha = await this.dialog.escolher(mensagem, {
+        titulo: 'Telefone já está em outra academia',
+        textoConfirmar: 'Contatar a academia',
+        textoAlternativo: 'Contatar esse telefone',
+        textoCancelar: 'Cancelar',
+      });
+      if (escolha === 'confirmar') contatarAcademia();
+      else if (escolha === 'alternativa') contatarPessoa();
+      return;
+    }
+
+    const confirmar = await this.dialog.confirm(mensagem, {
       titulo: 'Telefone já está em outra academia',
-      textoConfirmar: 'Entrar em contato',
+      textoConfirmar: temContatoAcademia ? 'Contatar a academia' : 'Contatar esse telefone',
       textoCancelar: 'Cancelar',
     });
-    if (!contato) return;
-
-    if (temWhatsapp) {
-      const comDdi = digitos.startsWith('55') ? digitos : `55${digitos}`;
-      window.open(`https://wa.me/${comDdi}`, '_blank');
-    } else if (temEmail) {
-      window.open(`mailto:${details.contatoEmail}`, '_blank');
-    }
+    if (!confirmar) return;
+    if (temContatoAcademia) contatarAcademia();
+    else contatarPessoa();
   }
 
   /** Checagem prévia, antes de criar o cadastro — cancelar aqui não deixa nada pela metade. */
@@ -186,6 +228,7 @@ export class AcessoService {
     const { data } = await chamar({ academiaId: this.academiaId, telefone });
     const resposta = data as {
       emOutraAcademia?: boolean; academiaNome?: string; contatoEmail?: string; contatoTelefone?: string;
+      telefoneTentado?: string;
     };
     if (resposta.emOutraAcademia !== true) return false;
     await this.avisarTelefoneEmOutraAcademia(resposta);

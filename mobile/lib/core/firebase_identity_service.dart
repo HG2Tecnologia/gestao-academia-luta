@@ -19,10 +19,15 @@ class TelefoneEmOutraAcademiaException implements Exception {
     this.academiaNome,
     this.contatoEmail,
     this.contatoTelefone,
+    this.telefoneTentado,
   });
   final String? academiaNome;
   final String? contatoEmail;
   final String? contatoTelefone;
+
+  /// Telefone/e-mail que se tentou cadastrar e colidiu com a outra academia
+  /// — permite oferecer contato direto com essa pessoa, além da academia.
+  final String? telefoneTentado;
 }
 
 class AccessDiscovery {
@@ -149,6 +154,7 @@ class FirebaseIdentityService {
           academiaNome: details['academiaNome'] as String?,
           contatoEmail: details['contatoEmail'] as String?,
           contatoTelefone: details['contatoTelefone'] as String?,
+          telefoneTentado: details['telefoneTentado'] as String?,
         );
       }
       rethrow;
@@ -196,6 +202,7 @@ class FirebaseIdentityService {
       String? academiaNome,
       String? contatoEmail,
       String? contatoTelefone,
+      String? telefoneTentado,
     })
   >
   telefoneEmOutraAcademia({
@@ -209,6 +216,7 @@ class FirebaseIdentityService {
         academiaNome: null,
         contatoEmail: null,
         contatoTelefone: null,
+        telefoneTentado: null,
       );
     }
     final result = await _functions.httpsCallable('telefoneEmOutraAcademia').call({
@@ -221,6 +229,7 @@ class FirebaseIdentityService {
       academiaNome: data['academiaNome'] as String?,
       contatoEmail: data['contatoEmail'] as String?,
       contatoTelefone: data['contatoTelefone'] as String?,
+      telefoneTentado: data['telefoneTentado'] as String?,
     );
   }
 
@@ -246,6 +255,7 @@ class FirebaseIdentityService {
       String? academiaNome,
       String? contatoEmail,
       String? contatoTelefone,
+      String? telefoneTentado,
     })
   >
   atualizarTelefoneAcessoAluno({
@@ -270,6 +280,7 @@ class FirebaseIdentityService {
         academiaNome: data['academiaNome'] as String?,
         contatoEmail: data['contatoEmail'] as String?,
         contatoTelefone: data['contatoTelefone'] as String?,
+        telefoneTentado: data['telefoneTentado'] as String?,
       );
     } on FirebaseFunctionsException catch (e) {
       final details = e.details;
@@ -280,6 +291,7 @@ class FirebaseIdentityService {
           academiaNome: details['academiaNome'] as String?,
           contatoEmail: details['contatoEmail'] as String?,
           contatoTelefone: details['contatoTelefone'] as String?,
+          telefoneTentado: details['telefoneTentado'] as String?,
         );
       }
       rethrow;

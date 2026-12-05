@@ -430,6 +430,7 @@ async function executarAdminResetPassword(request) {
             academiaNome: outraAcademia.nome || "",
             contatoEmail: outraAcademia.email || "",
             contatoTelefone: outraAcademia.telefone || "",
+            telefoneTentado: targetData.telefone || "",
           },
         );
       }
@@ -639,6 +640,7 @@ exports.telefoneEmOutraAcademia = onCall(IDENTITY_FUNCTION_OPTIONS, async (reque
     academiaNome: outraAcademia.nome || "",
     contatoEmail: outraAcademia.email || "",
     contatoTelefone: outraAcademia.telefone || "",
+    telefoneTentado: telefone,
   };
 });
 
@@ -888,6 +890,7 @@ exports.atualizarTelefoneAcessoAluno = onCall(IDENTITY_FUNCTION_OPTIONS, async (
         academiaNome: avaliacao.academiaNome,
         contatoEmail: avaliacao.contatoEmail,
         contatoTelefone: avaliacao.contatoTelefone,
+        telefoneTentado: telefone,
       }),
     };
   }
@@ -901,6 +904,7 @@ exports.atualizarTelefoneAcessoAluno = onCall(IDENTITY_FUNCTION_OPTIONS, async (
         academiaNome: avaliacao.academiaNome,
         contatoEmail: avaliacao.contatoEmail,
         contatoTelefone: avaliacao.contatoTelefone,
+        telefoneTentado: telefone,
       },
     );
   }

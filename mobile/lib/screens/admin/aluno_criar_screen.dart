@@ -176,6 +176,7 @@ class _AdminAlunoCriarScreenState extends State<AdminAlunoCriarScreen> {
           academiaNome: outraAcademia.academiaNome,
           contatoEmail: outraAcademia.contatoEmail,
           contatoTelefone: outraAcademia.contatoTelefone,
+          telefoneTentado: outraAcademia.telefoneTentado,
         );
         return;
       }

@@ -4429,6 +4429,7 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                             String? outraAcademiaNome;
                             String? outraAcademiaEmail;
                             String? outraAcademiaTelefone;
+                            String? outraAcademiaTelefoneTentado;
                             if (!_pm &&
                                 alunoTemAcessoAtivo &&
                                 telDigitsCanonico != null) {
@@ -4444,6 +4445,8 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                                 outraAcademiaNome = verificacao.academiaNome;
                                 outraAcademiaEmail = verificacao.contatoEmail;
                                 outraAcademiaTelefone = verificacao.contatoTelefone;
+                                outraAcademiaTelefoneTentado =
+                                    verificacao.telefoneTentado;
                               } catch (_) {
                                 // Checagem é complementar: se falhar, a ficha
                                 // ainda pode ser salva como antes.
@@ -4462,6 +4465,7 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                                 academiaNome: outraAcademiaNome,
                                 contatoEmail: outraAcademiaEmail,
                                 contatoTelefone: outraAcademiaTelefone,
+                                telefoneTentado: outraAcademiaTelefoneTentado,
                               );
                               return;
                             }

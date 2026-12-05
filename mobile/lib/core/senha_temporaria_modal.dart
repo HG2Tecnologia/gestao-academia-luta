@@ -164,6 +164,7 @@ Future<bool> _executarSenhaTemporaria(
       academiaNome: e.academiaNome,
       contatoEmail: e.contatoEmail,
       contatoTelefone: e.contatoTelefone,
+      telefoneTentado: e.telefoneTentado,
     );
     return false;
   } catch (e) {
@@ -242,25 +243,67 @@ Future<ResolucaoConflitoSenha?> perguntarComoResolverConflitoSenha(
 /// Telefone/e-mail pertence a um cadastro de OUTRA academia — só explica e,
 /// se a outra academia deixou contato cadastrado, oferece abrir WhatsApp ou
 /// e-mail para avisar. Nunca oferece "vincular"/"sobrescrever" aqui.
+enum _ContatoTelefoneOutraAcademia { academia, pessoa }
+
+/// Telefone/e-mail pertence a um cadastro de OUTRA academia — só explica e
+/// oferece dois jeitos de resolver: falar com a outra academia (que pode não
+/// responder) ou falar direto com a pessoa do telefone que se tentou
+/// cadastrar, perguntando se ela ainda treina lá. Nunca oferece
+/// "vincular"/"sobrescrever" aqui.
 Future<void> avisarTelefoneEmOutraAcademia(
   BuildContext context, {
   String? academiaNome,
   String? contatoEmail,
   String? contatoTelefone,
+  String? telefoneTentado,
 }) async {
   final l = context.l10n;
-  final nome = (academiaNome != null && academiaNome.trim().isNotEmpty)
+  final nomeSufixo = (academiaNome != null && academiaNome.trim().isNotEmpty)
       ? ' ($academiaNome)'
       : '';
   final mensagem =
-      'Esse telefone ou e-mail já está cadastrado em outra academia$nome. '
+      'Esse telefone ou e-mail já está cadastrado em outra academia$nomeSufixo. '
       'É necessário inativar ou excluir esse cadastro lá antes de usá-lo aqui.';
 
-  final digitos = (contatoTelefone ?? '').replaceAll(RegExp(r'\D'), '');
-  final temWhatsapp = digitos.length >= 10 && digitos.length <= 13;
-  final temEmail = contatoEmail != null && contatoEmail.trim().isNotEmpty;
+  final digitosAcademia = (contatoTelefone ?? '').replaceAll(RegExp(r'\D'), '');
+  final temWhatsappAcademia = digitosAcademia.length >= 10 && digitosAcademia.length <= 13;
+  final temEmailAcademia = contatoEmail != null && contatoEmail.trim().isNotEmpty;
+  final temContatoAcademia = temWhatsappAcademia || temEmailAcademia;
 
-  if (!temWhatsapp && !temEmail) {
+  final digitosPessoa = (telefoneTentado ?? '').replaceAll(RegExp(r'\D'), '');
+  final temWhatsappPessoa = digitosPessoa.length >= 10 && digitosPessoa.length <= 13;
+
+  Future<void> abrirWhatsapp(String digitos, String texto) async {
+    final comDdi = digitos.startsWith('55') ? digitos : '55$digitos';
+    await launchUrl(
+      Uri.parse('https://wa.me/$comDdi?text=${Uri.encodeComponent(texto)}'),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  Future<void> contatarAcademia() async {
+    final texto =
+        'Olá! Tentamos cadastrar o telefone ${telefoneTentado ?? ''} aqui na nossa academia, '
+        'mas o sistema indicou que esse contato já está vinculado a um cadastro de vocês. '
+        'Poderiam verificar e, se essa pessoa não for mais aluna(o) de vocês, inativar ou '
+        'excluir esse cadastro para conseguirmos liberar o acesso aqui? Obrigado!';
+    if (temWhatsappAcademia) {
+      await abrirWhatsapp(digitosAcademia, texto);
+    } else if (temEmailAcademia) {
+      await launchUrl(Uri.parse('mailto:$contatoEmail'));
+    }
+  }
+
+  Future<void> contatarPessoa() async {
+    final texto =
+        'Olá! Tentamos cadastrar você aqui na academia, mas esse telefone já está vinculado a '
+        'um cadastro em outra academia$nomeSufixo. Para conseguirmos liberar seu acesso aqui, é '
+        'necessário que esse cadastro anterior seja removido ou inativado lá. Você ainda treina '
+        'por lá? Qualquer dúvida, é só chamar!';
+    await abrirWhatsapp(digitosPessoa, texto);
+  }
+
+  if (!temContatoAcademia && !temWhatsappPessoa) {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -285,7 +328,7 @@ Future<void> avisarTelefoneEmOutraAcademia(
     return;
   }
 
-  final contato = await showDialog<bool>(
+  final escolha = await showDialog<_ContatoTelefoneOutraAcademia>(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: ctx.c.surfaceContainer,
@@ -299,30 +342,39 @@ Future<void> avisarTelefoneEmOutraAcademia(
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
+          onPressed: () => Navigator.of(ctx).pop(),
           child: Text(
             l.commonCancel,
             style: TextStyle(color: ctx.c.onSurfaceVariant),
           ),
         ),
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
-          style: FilledButton.styleFrom(backgroundColor: ctx.c.primary),
-          child: const Text('Entrar em contato'),
-        ),
+        if (temContatoAcademia)
+          OutlinedButton(
+            onPressed: () => Navigator.of(
+              ctx,
+            ).pop(_ContatoTelefoneOutraAcademia.academia),
+            style: OutlinedButton.styleFrom(foregroundColor: ctx.c.onSurface),
+            child: const Text('Contatar a academia'),
+          ),
+        if (temWhatsappPessoa)
+          FilledButton(
+            onPressed: () => Navigator.of(
+              ctx,
+            ).pop(_ContatoTelefoneOutraAcademia.pessoa),
+            style: FilledButton.styleFrom(backgroundColor: ctx.c.primary),
+            child: const Text('Contatar esse telefone'),
+          ),
       ],
     ),
   );
-  if (contato != true) return;
 
-  if (temWhatsapp) {
-    final comDdi = digitos.startsWith('55') ? digitos : '55$digitos';
-    await launchUrl(
-      Uri.parse('https://wa.me/$comDdi'),
-      mode: LaunchMode.externalApplication,
-    );
-  } else if (temEmail) {
-    await launchUrl(Uri.parse('mailto:$contatoEmail'));
+  switch (escolha) {
+    case _ContatoTelefoneOutraAcademia.academia:
+      await contatarAcademia();
+    case _ContatoTelefoneOutraAcademia.pessoa:
+      await contatarPessoa();
+    case null:
+      break;
   }
 }
 
