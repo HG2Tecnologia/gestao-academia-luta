@@ -963,3 +963,59 @@ test("telefoneEmOutraAcademia: detecta telefone de aluno já cadastrado em acade
   const comConflito = await chamar({ academiaId: "academy-a", telefone: "(19) 99999-9999" });
   assert.equal(comConflito.data.emOutraAcademia, true);
 });
+
+test("troca de telefone: número novo já pertence a aluno de OUTRA academia -> bloqueia, nunca oferece vincular", async () => {
+  await environment.withSecurityRulesDisabled((ctx) => seed(ctx));
+  const auth = await prepararAdminParaTrocaTelefone("admin-tel-outra-2@sensei.app");
+
+  // Conta de uma SEGUNDA academia já responde pelo número novo (cenário real:
+  // typo de 1 dígito juntaria o login deste aluno com o de um estranho).
+  await createUserWithEmailAndPassword(auth, "5521970005555@sensei.app", "SenhaOutraAcademia1");
+  const uidOutraAcademia = auth.currentUser.uid;
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    const fs = ctx.firestore();
+    await fs.doc("academias/academy-b").set({
+      nome: "Academia B", email: "contato@academiab.com", telefone: "(21) 90000-0000",
+    });
+    await fs.doc("academias/academy-b/usuarios/aluno-b-tel").set({
+      nome: "Aluno B", perfil: 3, ativo: true, telefone: "(21) 97000-5555", firebaseUid: uidOutraAcademia,
+    });
+    await fs.doc(`usuariosFirebase/${uidOutraAcademia}`).set({
+      schemaVersion: 2,
+      phone_canonical: "+5521970005555",
+      profile_refs: [
+        { key: "academy-b|usuarios|aluno-b-tel", academiaId: "academy-b", colecao: "usuarios", usuarioId: "aluno-b-tel", perfil_nome: "Aluno", nome: "Aluno B" },
+      ],
+    });
+  });
+  await signOut(auth);
+
+  // Aluno da academy-a, cadastrado com número errado; ficha corrigida para o
+  // mesmo número que já é da aluno-b-tel (academy-b).
+  const uidAntiga = await criarContaAluno(auth, {
+    email: "5521970005999@sensei.app", senha: "SenhaAluno4", usuarioId: "aluno-tel-4",
+    nome: "Aluno Tel 4", telefone: "(21) 97000-5555", phoneCanonical: "+5521970005999",
+  });
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, "admin-tel-outra-2@sensei.app", "SenhaFixtureAdmin1");
+
+  const chamar = httpsCallable(getFunctions(app), "atualizarTelefoneAcessoAluno");
+  const base = { academiaId: "academy-a", usuarioId: "aluno-tel-4", telefone: "(21) 97000-5555" };
+
+  const verificacao = await chamar({ ...base, modo: "verificar" });
+  assert.equal(verificacao.data.status, "outra_academia");
+  assert.equal(verificacao.data.academiaNome, "Academia B");
+
+  // Nem "aplicar" nem "vincular" podem prosseguir.
+  await assert.rejects(chamar({ ...base, modo: "aplicar" }));
+  await assert.rejects(chamar({ ...base, modo: "vincular" }));
+
+  // Nada mudou: a conta antiga continua intacta, e a de outra academia também.
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    const fs = ctx.firestore();
+    const ficha = (await fs.doc("academias/academy-a/usuarios/aluno-tel-4").get()).data();
+    assert.equal(ficha.firebaseUid, uidAntiga);
+    const outra = (await fs.doc(`usuariosFirebase/${uidOutraAcademia}`).get()).data();
+    assert.ok(!outra.profile_refs.some((r) => r.usuarioId === "aluno-tel-4"));
+  });
+});

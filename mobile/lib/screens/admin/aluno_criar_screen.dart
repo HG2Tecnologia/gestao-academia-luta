@@ -135,12 +135,12 @@ class _AdminAlunoCriarScreenState extends State<AdminAlunoCriarScreen> {
       final telVal = _telefone.text.trim();
       final telDigits = telVal.replaceAll(RegExp(r'\D'), '');
 
-      // As 3 verificações prévias são só leituras independentes: disparam
+      // As 4 verificações prévias são só leituras independentes: disparam
       // juntas (antes eram em sequência, somando 3+ esperas de rede). Os
       // diálogos abaixo continuam na mesma ordem de antes.
       final precisaChecarContato =
           _acessoAppAtivo && (emailVal.isNotEmpty || telDigits.isNotEmpty);
-      final (duplicado, vinculos, checagem) = await (
+      final (duplicado, vinculos, checagem, outraAcademia) = await (
         // Verificar duplicado por e-mail (telefone pode repetir entre irmãos)
         firestoreService.verificarDuplicadoAluno(
           academiaId,
@@ -156,7 +156,29 @@ class _AdminAlunoCriarScreenState extends State<AdminAlunoCriarScreen> {
                 email: emailVal,
               )
             : Future.value(null),
+        telDigits.isNotEmpty
+            ? firebaseIdentityService.telefoneEmOutraAcademia(
+                academiaId: academiaId,
+                telefone: telDigits,
+              )
+            : Future.value(null),
       ).wait;
+
+      // Telefone já pertence a um cadastro de OUTRA academia: bloqueia ANTES
+      // de qualquer outro diálogo e de criar o aluno — diferente do conflito
+      // de "família compartilhada" (mesma academia) tratado abaixo, aqui não
+      // existe opção de vincular/sobrescrever.
+      if (outraAcademia != null && outraAcademia.emOutraAcademia) {
+        if (!mounted) return;
+        setState(() => _salvando = false);
+        await avisarTelefoneEmOutraAcademia(
+          context,
+          academiaNome: outraAcademia.academiaNome,
+          contatoEmail: outraAcademia.contatoEmail,
+          contatoTelefone: outraAcademia.contatoTelefone,
+        );
+        return;
+      }
 
       if (duplicado != null && mounted) {
         setState(() => _salvando = false);

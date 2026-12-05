@@ -4426,23 +4426,44 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                             // número já pertence a outra conta (ex.: irmão).
                             var statusTelefone = 'sem_acesso';
                             var vincularContaExistente = false;
+                            String? outraAcademiaNome;
+                            String? outraAcademiaEmail;
+                            String? outraAcademiaTelefone;
                             if (!_pm &&
                                 alunoTemAcessoAtivo &&
                                 telDigitsCanonico != null) {
                               try {
-                                statusTelefone = (await firebaseIdentityService
-                                        .atualizarTelefoneAcessoAluno(
-                                          academiaId: _academiaId!,
-                                          usuarioId: widget.alunoId,
-                                          telefone: telVal,
-                                          modo: 'verificar',
-                                        ))
-                                    .status;
+                                final verificacao = await firebaseIdentityService
+                                    .atualizarTelefoneAcessoAluno(
+                                      academiaId: _academiaId!,
+                                      usuarioId: widget.alunoId,
+                                      telefone: telVal,
+                                      modo: 'verificar',
+                                    );
+                                statusTelefone = verificacao.status;
+                                outraAcademiaNome = verificacao.academiaNome;
+                                outraAcademiaEmail = verificacao.contatoEmail;
+                                outraAcademiaTelefone = verificacao.contatoTelefone;
                               } catch (_) {
                                 // Checagem é complementar: se falhar, a ficha
                                 // ainda pode ser salva como antes.
                                 statusTelefone = 'erro';
                               }
+                            }
+                            // Telefone já pertence a um cadastro de OUTRA
+                            // academia: bloqueia e não grava nada — diferente
+                            // de 'conflito' (mesma academia), aqui não existe
+                            // opção de vincular.
+                            if (statusTelefone == 'outra_academia') {
+                              if (!ctx.mounted) return;
+                              setModal(() => salvando = false);
+                              await avisarTelefoneEmOutraAcademia(
+                                ctx,
+                                academiaNome: outraAcademiaNome,
+                                contatoEmail: outraAcademiaEmail,
+                                contatoTelefone: outraAcademiaTelefone,
+                              );
+                              return;
                             }
                             if (statusTelefone == 'conflito') {
                               if (!ctx.mounted) return;

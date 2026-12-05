@@ -185,6 +185,45 @@ class FirebaseIdentityService {
     );
   }
 
+  /// Checagem PRÉVIA, antes de cadastrar um aluno: diz se o telefone já
+  /// pertence a um cadastro de OUTRA academia. Diferente de
+  /// [checkContatoCompartilhado] (que é sobre família dentro da MESMA
+  /// academia e oferece vincular perfis), aqui o objetivo é bloquear — um
+  /// telefone não pode representar alunos de academias diferentes.
+  Future<
+    ({
+      bool emOutraAcademia,
+      String? academiaNome,
+      String? contatoEmail,
+      String? contatoTelefone,
+    })
+  >
+  telefoneEmOutraAcademia({
+    required String academiaId,
+    required String telefone,
+  }) async {
+    final digitos = telefone.replaceAll(RegExp(r'\D'), '');
+    if (digitos.isEmpty) {
+      return (
+        emOutraAcademia: false,
+        academiaNome: null,
+        contatoEmail: null,
+        contatoTelefone: null,
+      );
+    }
+    final result = await _functions.httpsCallable('telefoneEmOutraAcademia').call({
+      'academiaId': academiaId,
+      'telefone': telefone,
+    });
+    final data = _asMap(result.data);
+    return (
+      emOutraAcademia: data['emOutraAcademia'] == true,
+      academiaNome: data['academiaNome'] as String?,
+      contatoEmail: data['contatoEmail'] as String?,
+      contatoTelefone: data['contatoTelefone'] as String?,
+    );
+  }
+
   /// Troca de telefone de aluno que JÁ tem acesso ao app. A conta de login é
   /// criada com o telefone da época do cadastro; editar só a ficha deixava o
   /// login no número antigo. [modo]:
@@ -195,25 +234,56 @@ class FirebaseIdentityService {
   ///  * `vincular` — liga o aluno à conta que já responde pelo número novo, sem
   ///    mexer na senha de ninguém (só se `conflito`). Exige que a ficha já
   ///    tenha sido salva com o telefone novo.
-  Future<({String status, int contas})> atualizarTelefoneAcessoAluno({
+  ///
+  /// Se o telefone pertencer a um cadastro de OUTRA academia, `status` vem
+  /// `outra_academia` (nunca oferece vincular nesse caso — ver
+  /// [TelefoneEmOutraAcademiaException]) e os campos de contato vêm
+  /// preenchidos para o diálogo de aviso.
+  Future<
+    ({
+      String status,
+      int contas,
+      String? academiaNome,
+      String? contatoEmail,
+      String? contatoTelefone,
+    })
+  >
+  atualizarTelefoneAcessoAluno({
     required String academiaId,
     required String usuarioId,
     required String telefone,
     required String modo,
   }) async {
-    final result = await _functions
-        .httpsCallable('atualizarTelefoneAcessoAluno')
-        .call({
-          'academiaId': academiaId,
-          'usuarioId': usuarioId,
-          'telefone': telefone,
-          'modo': modo,
-        });
-    final data = _asMap(result.data);
-    return (
-      status: data['status'] as String? ?? 'sem_acesso',
-      contas: (data['contas'] as num?)?.toInt() ?? 0,
-    );
+    try {
+      final result = await _functions
+          .httpsCallable('atualizarTelefoneAcessoAluno')
+          .call({
+            'academiaId': academiaId,
+            'usuarioId': usuarioId,
+            'telefone': telefone,
+            'modo': modo,
+          });
+      final data = _asMap(result.data);
+      return (
+        status: data['status'] as String? ?? 'sem_acesso',
+        contas: (data['contas'] as num?)?.toInt() ?? 0,
+        academiaNome: data['academiaNome'] as String?,
+        contatoEmail: data['contatoEmail'] as String?,
+        contatoTelefone: data['contatoTelefone'] as String?,
+      );
+    } on FirebaseFunctionsException catch (e) {
+      final details = e.details;
+      if (e.code == 'failed-precondition' &&
+          details is Map &&
+          details['code'] == 'telefone_em_outra_academia') {
+        throw TelefoneEmOutraAcademiaException(
+          academiaNome: details['academiaNome'] as String?,
+          contatoEmail: details['contatoEmail'] as String?,
+          contatoTelefone: details['contatoTelefone'] as String?,
+        );
+      }
+      rethrow;
+    }
   }
 
   /// Novo fluxo de "esqueci minha senha" do aluno: em vez de mandar e-mail

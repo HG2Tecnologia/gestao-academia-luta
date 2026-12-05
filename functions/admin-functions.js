@@ -825,7 +825,29 @@ async function avaliarTrocaTelefoneAcesso({ academiaId, usuarioId, telefone }) {
       if (error.code !== "auth/user-not-found") throw error;
     }
   }
-  if (outrosUids.length > 0) return { status: "conflito", outrosUids, ...base };
+  if (outrosUids.length > 0) {
+    // Cross-academia: nenhuma das contas conflitantes pode pertencer a outra
+    // academia — mesmo bloqueio aplicado em executarAdminResetPassword. Sem
+    // isso, "vincular" juntaria o login deste aluno com o de um estranho de
+    // outra empresa (ex.: typo de 1 dígito no telefone).
+    for (const uid of outrosUids) {
+      const snap = await db.collection("usuariosFirebase").doc(uid).get();
+      const refs = Array.isArray(snap.data()?.profile_refs) ? snap.data().profile_refs : [];
+      const outraAcademiaId = refs.map((r) => r.academiaId).find((id) => id && id !== academiaId);
+      if (outraAcademiaId) {
+        const outraAcademiaSnap = await db.collection("academias").doc(outraAcademiaId).get();
+        const outraAcademia = outraAcademiaSnap.data() || {};
+        return {
+          status: "outra_academia",
+          academiaNome: outraAcademia.nome || "",
+          contatoEmail: outraAcademia.email || "",
+          contatoTelefone: outraAcademia.telefone || "",
+          ...base,
+        };
+      }
+    }
+    return { status: "conflito", outrosUids, ...base };
+  }
 
   const minhaChave = profileKey({ academiaId, colecao: "usuarios", usuarioId });
   const refs = Array.isArray(conta.profile_refs) ? conta.profile_refs : [];
@@ -859,7 +881,28 @@ exports.atualizarTelefoneAcessoAluno = onCall(IDENTITY_FUNCTION_OPTIONS, async (
   const { status } = avaliacao;
 
   if (modo === "verificar") {
-    return { status, contas: avaliacao.outrosUids?.length ?? 0 };
+    return {
+      status,
+      contas: avaliacao.outrosUids?.length ?? 0,
+      ...(status === "outra_academia" && {
+        academiaNome: avaliacao.academiaNome,
+        contatoEmail: avaliacao.contatoEmail,
+        contatoTelefone: avaliacao.contatoTelefone,
+      }),
+    };
+  }
+
+  if (status === "outra_academia") {
+    throw new HttpsError(
+      "failed-precondition",
+      "Esse telefone já pertence a um cadastro de outra academia.",
+      {
+        code: "telefone_em_outra_academia",
+        academiaNome: avaliacao.academiaNome,
+        contatoEmail: avaliacao.contatoEmail,
+        contatoTelefone: avaliacao.contatoTelefone,
+      },
+    );
   }
 
   const auditar = (tipo, extra = {}) => db
