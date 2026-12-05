@@ -30,3 +30,6 @@ functions/.secret.local
 
 # macOS
 .DS_Store
+
+# Relatórios de clientes (dados pessoais dos donos)
+scripts/relatorios/saida/

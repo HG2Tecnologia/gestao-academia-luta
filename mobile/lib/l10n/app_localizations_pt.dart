@@ -5653,4 +5653,30 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get reviewFeedbackThanks => 'Obrigado pelo feedback!';
+
+  @override
+  String get abStaffTitle => 'Assine para continuar';
+
+  @override
+  String get abStaffBody =>
+      'Assine o Sensei PRO para voltar a usar o app. Os dados da academia estão guardados.';
+
+  @override
+  String get abStudentTitle => 'Acesso suspenso';
+
+  @override
+  String get abStudentBody =>
+      'O acesso da sua academia ao app está suspenso. Fale com a sua academia.';
+
+  @override
+  String get abSeePlans => 'Ver planos';
+
+  @override
+  String get abCheckAgain => 'Já regularizou? Verificar novamente';
+
+  @override
+  String get abStillBlocked => 'O acesso ainda está suspenso.';
+
+  @override
+  String get abSupport => 'Falar com o suporte';
 }

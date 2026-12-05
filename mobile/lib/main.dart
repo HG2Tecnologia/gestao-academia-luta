@@ -9,12 +9,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'core/acesso_service.dart';
 import 'core/ad_service.dart';
 import 'core/app_settings.dart';
 import 'core/push_service.dart';
 import 'core/theme/app_theme.dart';
 import 'firebase_options.dart';
 import 'l10n/app_localizations.dart';
+import 'screens/acesso_bloqueado_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/auth/entrada_screen.dart';
 import 'screens/auth/login_screen.dart';
@@ -134,7 +136,13 @@ void main() async {
 final _router = GoRouter(
   navigatorKey: routerKey,
   initialLocation: '/splash',
+  redirect: (_, state) =>
+      AcessoService.instance.redirecionar(state.matchedLocation),
   routes: [
+    GoRoute(
+      path: kRotaAcessoBloqueado,
+      builder: (_, __) => const AcessoBloqueadoScreen(),
+    ),
     GoRoute(path: '/splash', builder: (_, __) => const SplashScreen()),
     GoRoute(
       path: '/alterar-senha',
@@ -471,8 +479,34 @@ final _router = GoRouter(
   ],
 );
 
-class TatameApp extends StatelessWidget {
+class TatameApp extends StatefulWidget {
   const TatameApp({super.key});
+
+  @override
+  State<TatameApp> createState() => _TatameAppState();
+}
+
+class _TatameAppState extends State<TatameApp> {
+  late final AppLifecycleListener _ciclo;
+
+  @override
+  void initState() {
+    super.initState();
+    // O teste pode ter acabado (ou a assinatura caído) com o app em segundo
+    // plano: ao voltar, o roteador confere o acesso de novo.
+    _ciclo = AppLifecycleListener(
+      onResume: () {
+        AcessoService.instance.invalidar();
+        _router.refresh();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _ciclo.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

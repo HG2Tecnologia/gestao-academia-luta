@@ -227,6 +227,19 @@ test("Admin não consegue se auto-conceder o plano Pro escrevendo plano_tipo dir
   );
 });
 
+test("Admin não consegue liberar o próprio acesso nem estender o teste", async () => {
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("usuariosFirebase/admin-acesso").set({
+      academiaId: "academy-fixture", academy_ids: ["academy-fixture"], perfil: "Admin",
+    });
+  });
+  const academia = environment.authenticatedContext("admin-acesso")
+    .firestore().doc("academias/academy-fixture");
+  await assertFails(academia.update({ acesso_liberado: true }));
+  await assertFails(academia.update({ criado_em: new Date() }));
+  await assertSucceeds(academia.update({ nome: "Novo nome" }));
+});
+
 test("Admin continua editando normalmente os outros campos da academia (não regride)", async () => {
   await environment.withSecurityRulesDisabled(async (context) => {
     await context.firestore().doc("usuariosFirebase/admin-plano-fixture-2").set({

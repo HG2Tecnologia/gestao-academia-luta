@@ -917,6 +917,102 @@ exports.ativarAssinaturaAndroid = onCall(
   }
 );
 
+// Ferramenta de operação pontual — nunca chamada pelo app. Cobre o caso de
+// uma assinatura Android que foi liberada na mão (ex.: `ativarAssinaturaAndroid`
+// falhou/nunca rodou) e cujo academia doc, por isso, nunca ganhou
+// `plano_original_transaction_id`: sem esse vínculo, nem a reconciliação
+// diária (iap-reconciliation.js) nem o webhook de renovação (RTDN) acham essa
+// academia, e o cron chega a REVOGAR o acesso quando `plano_expiracao` vencer
+// mesmo que a assinatura continue ativa e sendo cobrada de verdade no Google
+// (caso real: Maykon/Dojô Coelho, dez/2026). Restrita ao UID do operador HG2
+// porque isso concede Pro a qualquer academiaId só com um purchase token —
+// não é uma ação que um Admin de academia deveria poder chamar.
+const OPERADOR_HG2_UID = "UeGG24T5KFVnWXIJEFYi5YU7Er93";
+
+exports.vincularCompraAndroidManual = onCall(
+  { secrets: [GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, GMAIL_APP_PASSWORD], region: "us-central1" },
+  async (request) => {
+    if (request.auth?.uid !== OPERADOR_HG2_UID) {
+      throw new HttpsError("permission-denied", "Sem permissão.");
+    }
+    const { academiaId, purchaseToken, productId } = request.data || {};
+    if (!academiaId || !purchaseToken) {
+      throw new HttpsError("invalid-argument", "academiaId e purchaseToken são obrigatórios.");
+    }
+
+    let compra;
+    try {
+      compra = await verificarCompraAndroid(
+        purchaseToken,
+        GOOGLE_PLAY_SERVICE_ACCOUNT_JSON.value()
+      );
+    } catch (e) {
+      logger.error("vincularCompraAndroidManual: falha ao verificar compra", e);
+      throw new HttpsError(
+        "permission-denied",
+        "Não foi possível validar a compra junto à Google Play."
+      );
+    }
+
+    if (ESTADOS_ANDROID_INVALIDOS.has(compra.subscriptionState)) {
+      throw new HttpsError(
+        "permission-denied",
+        `Assinatura não está ativa (subscriptionState=${compra.subscriptionState}).`
+      );
+    }
+    const item = (compra.lineItems || [])[0];
+    if (!item) {
+      throw new HttpsError("permission-denied", "Assinatura sem item válido.");
+    }
+    if (productId && item.productId !== productId) {
+      throw new HttpsError(
+        "invalid-argument",
+        `productId informado (${productId}) não bate com o da Google Play (${item.productId}).`
+      );
+    }
+
+    if (compra.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING") {
+      try {
+        await confirmarCompraAndroid(
+          purchaseToken,
+          item.productId,
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON.value()
+        );
+      } catch (e) {
+        logger.error("vincularCompraAndroidManual: falha ao confirmar (acknowledge) a compra", {
+          academiaId, motivo: e.message,
+        });
+      }
+    }
+
+    const resultado = await processarAtivacaoAssinatura({
+      academiaId,
+      productId: item.productId,
+      plataforma: "android",
+      ambiente: compra.testPurchase ? "sandbox" : "production",
+      expiresAtMs: item.expiryTime ? new Date(item.expiryTime).getTime() : 0,
+      transactionId: item.latestSuccessfulOrderId || null,
+      originalTransactionId: purchaseToken,
+      renovacaoAutomatica: !!item.autoRenewingPlan?.autoRenewEnabled,
+      origemEvento: "manual",
+    });
+
+    logger.info("vincularCompraAndroidManual: vínculo gravado", {
+      academiaId,
+      operador: request.auth.uid,
+      subscriptionState: compra.subscriptionState,
+      expiresAt: item.expiryTime,
+    });
+
+    return {
+      ...resultado,
+      produto: item.productId,
+      expiresAt: item.expiryTime || null,
+      subscriptionState: compra.subscriptionState,
+    };
+  }
+);
+
 // Configurar em: App Store Connect → app → App Information →
 // App Store Server Notifications → URL de produção/sandbox (V2).
 // Sempre responde 200 (mesmo em erro interno, só loga) — mesmo padrão do

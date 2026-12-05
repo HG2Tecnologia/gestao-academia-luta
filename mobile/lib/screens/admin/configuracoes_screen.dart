@@ -997,7 +997,7 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
                   ),
                   _SettingsSection(
                     titulo: _l.cfgDangerSection,
-                    child: _BotaoExcluirConta(),
+                    child: const BotaoExcluirContaAcademia(),
                   ),
                   const AppVersionLabel(),
                 ],
@@ -2572,12 +2572,15 @@ class _BotaoSairState extends State<_BotaoSair> {
   }
 }
 
-class _BotaoExcluirConta extends StatefulWidget {
+/// Pública porque a tela de acesso bloqueado também precisa oferecê-la.
+class BotaoExcluirContaAcademia extends StatefulWidget {
+  const BotaoExcluirContaAcademia({super.key});
+
   @override
-  State<_BotaoExcluirConta> createState() => _BotaoExcluirContaState();
+  State<BotaoExcluirContaAcademia> createState() => _BotaoExcluirContaAcademiaState();
 }
 
-class _BotaoExcluirContaState extends State<_BotaoExcluirConta> {
+class _BotaoExcluirContaAcademiaState extends State<BotaoExcluirContaAcademia> {
   AppLocalizations get _l => context.l10n;
   bool _loading = false;
 

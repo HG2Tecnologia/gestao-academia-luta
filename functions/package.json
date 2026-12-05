@@ -6,11 +6,12 @@
     "node": "22"
   },
   "scripts": {
-    "test": "node --test test/domain.test.js test/temp-password.test.js test/graduacao.test.js test/access-provisioning.test.js test/engagement.test.js test/cenarios-assinatura.test.js test/gatilhos-manuais.test.js test/audit-log.test.js",
+    "test": "node --test test/domain.test.js test/temp-password.test.js test/graduacao.test.js test/access-provisioning.test.js test/engagement.test.js test/acesso-academia.test.js test/cenarios-assinatura.test.js test/gatilhos-manuais.test.js test/audit-log.test.js",
     "emu": "node scripts/preparar-emulador.js && firebase emulators:start --project sensei-manager-d64c0 --only functions,firestore,auth",
     "seed:emu": "node scripts/seed-emulador-acesso.js",
     "cenario": "node scripts/cenario-assinatura.js",
     "test:rules": "firebase emulators:exec --project sensei-manager-test --only firestore,auth \"node --test test/firestore.rules.test.js\"",
+    "test:acesso": "firebase emulators:exec --project sensei-manager-test --only firestore \"node --test test/acesso-functions.test.js\"",
     "test:identity": "firebase emulators:exec --project sensei-manager-test --only functions,firestore,auth \"node --test test/account-functions.test.js\"",
     "test:admin": "firebase emulators:exec --project sensei-manager-test --only functions,firestore,auth \"node --test test/admin-functions.test.js\"",
     "test:graduacao": "firebase emulators:exec --project sensei-manager-test --only functions,firestore,auth \"node --test test/graduacao-functions.test.js\"",

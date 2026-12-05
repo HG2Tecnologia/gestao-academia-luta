@@ -2792,5 +2792,13 @@
   "reviewFeedbackSubtitle": "Conte pra gente o que não está legal. Sua mensagem vai direto para a nossa equipe.",
   "reviewFeedbackHint": "Escreva aqui sua sugestão ou problema",
   "reviewFeedbackSend": "Enviar",
-  "reviewFeedbackThanks": "Obrigado pelo feedback!"
+  "reviewFeedbackThanks": "Obrigado pelo feedback!",
+  "abStaffTitle": "Assine para continuar",
+  "abStaffBody": "Assine o Sensei PRO para voltar a usar o app. Os dados da academia estão guardados.",
+  "abStudentTitle": "Acesso suspenso",
+  "abStudentBody": "O acesso da sua academia ao app está suspenso. Fale com a sua academia.",
+  "abSeePlans": "Ver planos",
+  "abCheckAgain": "Já regularizou? Verificar novamente",
+  "abStillBlocked": "O acesso ainda está suspenso.",
+  "abSupport": "Falar com o suporte"
 }

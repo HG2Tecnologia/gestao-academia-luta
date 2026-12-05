@@ -5628,4 +5628,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reviewFeedbackThanks => 'Thanks for your feedback!';
+
+  @override
+  String get abStaffTitle => 'Subscribe to continue';
+
+  @override
+  String get abStaffBody =>
+      'Subscribe to Sensei PRO to use the app again. Your gym data is safe.';
+
+  @override
+  String get abStudentTitle => 'Access suspended';
+
+  @override
+  String get abStudentBody =>
+      'Your gym\'s access to the app is suspended. Please contact your gym.';
+
+  @override
+  String get abSeePlans => 'See plans';
+
+  @override
+  String get abCheckAgain => 'Already sorted? Check again';
+
+  @override
+  String get abStillBlocked => 'Access is still suspended.';
+
+  @override
+  String get abSupport => 'Contact support';
 }
