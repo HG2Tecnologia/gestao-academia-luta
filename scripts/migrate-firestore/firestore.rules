@@ -111,6 +111,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /onboarding_passos/{doc} {
+      allow read: if isAuth();
+      allow write: if false;
+    }
+
     // Campos de assinatura (Sensei PRO) — nunca escritos pelo cliente. Só as
     // Cloud Functions `ativarAssinaturaIOS`/`ativarAssinaturaAndroid`
     // escrevem aqui, via Admin SDK (que ignora estas regras), depois de

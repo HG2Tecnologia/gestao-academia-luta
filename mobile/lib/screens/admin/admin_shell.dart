@@ -14,6 +14,7 @@ import '../../core/profile_session_service.dart';
 import '../../core/tab_refresh.dart';
 import '../../core/theme/context_ext.dart';
 import '../../core/avisos_service.dart';
+import '../../core/onboarding_service.dart';
 import '../../l10n/app_localizations.dart';
 
 class AdminShell extends StatefulWidget {
@@ -35,12 +36,15 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _atualizarPerfis();
     _carregarLogo();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        AvisosService.checkAndShow(context, perfil: AvisoPerfil.academia);
-        AppReviewService.registrarAberturaEPerguntar(context, papel: 'academia');
-        _conferirAssinaturaEmSilencio();
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final user = await AuthStorage.getUser();
+      if (!mounted) return;
+      await OnboardingService.checkAndShow(context, perfilRaw: user?.perfil);
+      if (!mounted) return;
+      AvisosService.checkAndShow(context, perfil: AvisoPerfil.academia);
+      AppReviewService.registrarAberturaEPerguntar(context, papel: 'academia');
+      _conferirAssinaturaEmSilencio();
     });
   }
 

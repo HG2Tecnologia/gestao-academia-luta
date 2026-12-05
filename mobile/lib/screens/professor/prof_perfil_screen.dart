@@ -6,6 +6,7 @@ import '../../core/auth_storage.dart';
 import '../../core/plan_service.dart';
 import '../../core/appearance_controls.dart';
 import '../shared/avisos_historico_screen.dart';
+import '../../core/onboarding_service.dart';
 import '../../core/theme/context_ext.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/drawer_helper.dart';
@@ -309,6 +310,8 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
 
                     const SizedBox(height: 12),
                     const AvisosMenuTile(),
+                    const SizedBox(height: 12),
+                    const OnboardingMenuTile(perfilRaw: 'Professor'),
 
                     const SizedBox(height: 32),
 

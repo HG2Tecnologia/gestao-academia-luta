@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/tab_refresh.dart';
 import '../../core/theme/context_ext.dart';
 import '../../core/avisos_service.dart';
+import '../../core/onboarding_service.dart';
 import 'widgets/belt_icon.dart';
 
 /// Casca da área do aluno: apenas a NavigationBar inferior (Material 3).
@@ -31,11 +32,12 @@ class _AlunoShellState extends State<AlunoShell> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        AvisosService.checkAndShow(context, perfil: AvisoPerfil.aluno);
-        AppReviewService.registrarAberturaEPerguntar(context, papel: 'aluno');
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await OnboardingService.checkAndShow(context, perfilRaw: 'Aluno');
+      if (!mounted) return;
+      AvisosService.checkAndShow(context, perfil: AvisoPerfil.aluno);
+      AppReviewService.registrarAberturaEPerguntar(context, papel: 'aluno');
     });
   }
 

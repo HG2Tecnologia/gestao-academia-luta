@@ -10,6 +10,7 @@ import '../../core/drawer_helper.dart';
 import '../../core/perfil_switch.dart';
 import '../../core/profile_session_service.dart';
 import '../../core/avisos_service.dart';
+import '../../core/onboarding_service.dart';
 
 class ProfessorShell extends StatefulWidget {
   const ProfessorShell({super.key, required this.shell});
@@ -76,11 +77,12 @@ class _ProfessorShellState extends State<ProfessorShell>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _carregarPermissoes();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        AvisosService.checkAndShow(context, perfil: AvisoPerfil.academia);
-        AppReviewService.registrarAberturaEPerguntar(context, papel: 'professor');
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await OnboardingService.checkAndShow(context, perfilRaw: 'Professor');
+      if (!mounted) return;
+      AvisosService.checkAndShow(context, perfil: AvisoPerfil.academia);
+      AppReviewService.registrarAberturaEPerguntar(context, papel: 'professor');
     });
   }
 

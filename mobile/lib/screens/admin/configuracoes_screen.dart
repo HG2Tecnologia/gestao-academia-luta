@@ -17,6 +17,7 @@ import '../../core/paywall_modal.dart';
 import '../../core/plan_service.dart';
 import '../../core/pro_gate.dart';
 import '../shared/avisos_historico_screen.dart';
+import '../../core/onboarding_service.dart';
 import '../../core/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import 'modalidades_screen.dart';
@@ -531,6 +532,19 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
                                   builder: (_) => const AvisosHistoricoScreen(),
                                 ),
                               ),
+                            ),
+                            _NavRow(
+                              icon: Icons.school_rounded,
+                              titulo: 'Como usar o app',
+                              subtitulo: 'Reveja o tutorial do seu perfil',
+                              onTap: () async {
+                                final user = await AuthStorage.getUser();
+                                if (!context.mounted) return;
+                                await OnboardingService.mostrarAgora(
+                                  context,
+                                  perfilRaw: user?.perfil,
+                                );
+                              },
                             ),
                           ],
                         ),

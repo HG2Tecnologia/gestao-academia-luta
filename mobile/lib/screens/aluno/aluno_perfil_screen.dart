@@ -12,6 +12,7 @@ import '../../core/face_recognition_service.dart';
 import '../../core/feature_flags.dart';
 import '../../core/foto_perfil_picker.dart';
 import '../shared/avisos_historico_screen.dart';
+import '../../core/onboarding_service.dart';
 import '../../core/theme/context_ext.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/firestore_service.dart';
@@ -1859,6 +1860,12 @@ class _AlunoPerfilScreenState extends State<AlunoPerfilScreen> {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
                 child: AvisosMenuTile(),
+              ),
+            ),
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: OnboardingMenuTile(perfilRaw: 'Aluno'),
               ),
             ),
 
