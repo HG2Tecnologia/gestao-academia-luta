@@ -253,6 +253,7 @@ class _PrimeiroAcessoScreenState extends State<PrimeiroAcessoScreen> {
           email: email,
           perfil: perfilNome,
           academiaId: usuario['academiaId'] as String?,
+          colecao: usuario['colecao'] as String? ?? 'usuarios',
           permissoes: permissoes,
           perfis: perfisLocais.length > 1 ? perfisLocais : [],
         ),

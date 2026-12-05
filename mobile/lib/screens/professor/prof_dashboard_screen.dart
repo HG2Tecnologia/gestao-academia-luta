@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/auth_storage.dart';
 import '../../core/theme/context_ext.dart';
 import '../../core/firestore_service.dart';
+import '../../core/onboarding_service.dart';
 import '../../core/perfil_switch.dart';
 import '../../core/tab_refresh.dart';
 import '../admin/widgets/dashboard_widgets.dart';
@@ -216,7 +217,9 @@ class _ProfDashboardScreenState extends State<ProfDashboardScreen> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
+                    const OnboardingResumeBanner(perfilRaw: 'Professor'),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         Expanded(

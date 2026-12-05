@@ -53,18 +53,20 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 1100),
     );
 
-    _logoScale = Tween<double>(begin: 0.55, end: 1.0).animate(
-      CurvedAnimation(parent: _logoCtrl, curve: Curves.elasticOut),
-    );
+    _logoScale = Tween<double>(
+      begin: 0.55,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _logoCtrl, curve: Curves.elasticOut));
     _logoOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _logoCtrl,
         curve: const Interval(0.0, 0.5, curve: Curves.easeOut),
       ),
     );
-    _beltWidth = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _beltCtrl, curve: Curves.easeInOut),
-    );
+    _beltWidth = Tween<double>(
+      begin: 0.0,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _beltCtrl, curve: Curves.easeInOut));
     _subtitleOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _beltCtrl,
@@ -152,15 +154,21 @@ class _SplashScreenState extends State<SplashScreen>
     // Fallback para instalações antigas sem sessão local completa.
     if (user == null) {
       try {
-        final userData = await firestoreService.getUserByFirebaseUid(firebaseUser.uid);
+        final userData = await firestoreService.getUserByFirebaseUid(
+          firebaseUser.uid,
+        );
         if (userData != null) {
           final rawPerm = userData['permissoes'];
           final permissoes = rawPerm is Map
-              ? Map<String, bool>.from(rawPerm.map((k, v) => MapEntry(k.toString(), v == true)))
+              ? Map<String, bool>.from(
+                  rawPerm.map((k, v) => MapEntry(k.toString(), v == true)),
+                )
               : <String, bool>{};
           final rawPerfis = userData['perfis'];
           final perfisLista = rawPerfis is List
-              ? rawPerfis.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+              ? rawPerfis
+                    .map((e) => Map<String, dynamic>.from(e as Map))
+                    .toList()
               : <Map<String, dynamic>>[];
 
           await AuthStorage.save(
@@ -171,6 +179,7 @@ class _SplashScreenState extends State<SplashScreen>
               email: userData['email'] as String? ?? '',
               perfil: userData['perfil'] as String? ?? 'Aluno',
               academiaId: userData['academiaId'] as String?,
+              colecao: userData['colecao'] as String? ?? 'usuarios',
               permissoes: permissoes,
               perfis: perfisLista,
               mustChangePassword: userData['must_change_password'] == true,

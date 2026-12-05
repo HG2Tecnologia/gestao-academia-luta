@@ -34,6 +34,7 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
   bool _isFuncionario = false;
   List<Map<String, dynamic>> _perfis = [];
   bool _biometriaAtivada = false;
+  bool _biometriaSuportada = false;
 
   @override
   void initState() {
@@ -42,6 +43,19 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
     BiometricAuthService.estaAtivada().then((v) {
       if (mounted) setState(() => _biometriaAtivada = v);
     });
+    BiometricAuthService.suportado().then((v) {
+      if (mounted) setState(() => _biometriaSuportada = v);
+    });
+  }
+
+  Future<void> _ativarBiometria() async {
+    final ativou = await ativarBiometriaComSenhaAtual(context);
+    if (ativou && mounted) {
+      setState(() => _biometriaAtivada = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Login biométrico ativado.')),
+      );
+    }
   }
 
   Future<void> _desativarBiometria() async {
@@ -49,10 +63,18 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Desativar login biométrico?'),
-        content: const Text('Na próxima vez você vai precisar digitar login e senha de novo.'),
+        content: const Text(
+          'Na próxima vez você vai precisar digitar login e senha de novo.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Desativar')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Desativar'),
+          ),
         ],
       ),
     );
@@ -335,27 +357,46 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
                     const AvisosMenuTile(),
                     const SizedBox(height: 12),
                     const OnboardingMenuTile(perfilRaw: 'Professor'),
-                    if (_biometriaAtivada) ...[
+                    if (_biometriaSuportada) ...[
                       const SizedBox(height: 12),
                       Material(
                         color: context.c.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(12),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: _desativarBiometria,
+                          onTap: _biometriaAtivada
+                              ? _desativarBiometria
+                              : _ativarBiometria,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             child: Row(
                               children: [
-                                Icon(Icons.fingerprint_rounded, size: 20, color: context.sem.goldOnSurface),
+                                Icon(
+                                  Icons.fingerprint_rounded,
+                                  size: 20,
+                                  color: context.sem.goldOnSurface,
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
-                                    'Desativar login por Face ID/digital',
-                                    style: TextStyle(color: context.c.onSurface, fontSize: 15, fontWeight: FontWeight.w600),
+                                    _biometriaAtivada
+                                        ? 'Desativar login por Face ID/digital'
+                                        : 'Ativar login por Face ID/digital',
+                                    style: TextStyle(
+                                      color: context.c.onSurface,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                                Icon(Icons.chevron_right_rounded, size: 20, color: context.c.onSurfaceVariant),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 20,
+                                  color: context.c.onSurfaceVariant,
+                                ),
                               ],
                             ),
                           ),

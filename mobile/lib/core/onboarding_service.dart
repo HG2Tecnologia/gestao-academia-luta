@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'auth_storage.dart';
 import 'theme/context_ext.dart';
 
 /// Tutorial dinâmico de primeiro uso, alimentado pelo Firestore (coleção
@@ -28,11 +29,11 @@ OnboardingPerfil? onboardingPerfilForRole(String? perfilRaw) {
 }
 
 String _chavePerfil(OnboardingPerfil perfil) => switch (perfil) {
-      OnboardingPerfil.admin => 'admin',
-      OnboardingPerfil.secretaria => 'secretaria',
-      OnboardingPerfil.professor => 'professor',
-      OnboardingPerfil.aluno => 'aluno',
-    };
+  OnboardingPerfil.admin => 'admin',
+  OnboardingPerfil.secretaria => 'secretaria',
+  OnboardingPerfil.professor => 'professor',
+  OnboardingPerfil.aluno => 'aluno',
+};
 
 const _iconesOnboarding = <String, IconData>{
   'alunos': Icons.groups_rounded,
@@ -52,6 +53,7 @@ IconData _resolverIcone(String? chave) =>
 
 class OnboardingPasso {
   final String id;
+  final int ordem;
   final DateTime atualizadoEm;
   final IconData icone;
   final String titulo;
@@ -61,6 +63,7 @@ class OnboardingPasso {
 
   const OnboardingPasso({
     required this.id,
+    required this.ordem,
     required this.atualizadoEm,
     required this.icone,
     required this.titulo,
@@ -79,46 +82,137 @@ class OnboardingPasso {
     final rota = (d['rota'] as String?)?.trim();
     return OnboardingPasso(
       id: doc.id,
+      ordem: (d['ordem'] as num?)?.toInt() ?? 0,
       atualizadoEm: atualizadoEm,
       icone: _resolverIcone(d['icone'] as String?),
       titulo: d['titulo'] as String? ?? '',
       texto: d['texto'] as String? ?? '',
       rota: rota?.isNotEmpty == true ? rota : null,
-      botaoLabel:
-          (d['botao_label'] as String?)?.trim().isNotEmpty == true
-              ? (d['botao_label'] as String).trim()
-              : (rota?.isNotEmpty == true ? 'Ver' : 'Entendi'),
+      botaoLabel: (d['botao_label'] as String?)?.trim().isNotEmpty == true
+          ? (d['botao_label'] as String).trim()
+          : (rota?.isNotEmpty == true ? 'Ver' : 'Entendi'),
     );
   }
 }
 
-abstract final class OnboardingService {
-  static const _prefKey = 'onboarding_perfil_concluido_v1';
+/// Incrementado toda vez que o progresso salvo de algum perfil muda —
+/// permite que [OnboardingResumeBanner] se atualize sozinho, sem precisar
+/// que a tela inteira recarregue (mesmo padrão de `perfilTrocadoNotifier`
+/// em `tab_refresh.dart`).
+final onboardingProgressoNotifier = ValueNotifier<int>(0);
 
-  static Future<Map<String, String>> _lerConcluidos() async {
+// Milissegundos desde a época, não texto ISO: o Node (script de migração)
+// trunca `toISOString()` em milissegundos, enquanto o Dart mantém
+// microssegundos em `toIso8601String()` — a mesma instância de tempo gerava
+// strings diferentes entre as duas linguagens, fazendo a comparação de
+// versão nunca bater (bug real: onboarding reaparecendo pra conta já
+// migrada). Milissegundos como inteiro não tem essa ambiguidade.
+int _versaoDe(List<OnboardingPasso> passos) => passos
+    .map((p) => p.atualizadoEm.millisecondsSinceEpoch)
+    .reduce((a, b) => a > b ? a : b);
+
+/// Progresso parcial do tutorial — só local (SharedPreferences), por
+/// aparelho. É uma conveniência de UX (não perder o passo em que parou), não
+/// precisa sobreviver reinstalação/troca de aparelho.
+class _ProgressoLocal {
+  final int versao;
+  final int indice;
+
+  const _ProgressoLocal({required this.versao, required this.indice});
+
+  factory _ProgressoLocal.fromJson(Map<String, dynamic> j) => _ProgressoLocal(
+    versao: (j['versao'] as num?)?.toInt() ?? 0,
+    indice: (j['indice'] as num?)?.toInt() ?? 0,
+  );
+
+  Map<String, dynamic> toJson() => {'versao': versao, 'indice': indice};
+}
+
+abstract final class OnboardingService {
+  static const _prefKey = 'onboarding_progresso_local_v1';
+
+  static Future<Map<String, _ProgressoLocal>> _lerProgressoLocal() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_prefKey);
       if (raw == null) return {};
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      return decoded.map((k, v) => MapEntry(k, v.toString()));
+      return decoded.map(
+        (k, v) =>
+            MapEntry(k, _ProgressoLocal.fromJson(v as Map<String, dynamic>)),
+      );
     } catch (_) {
       return {};
     }
   }
 
-  static Future<void> _marcarConcluido(
+  static Future<void> _salvarProgressoLocal(
     OnboardingPerfil perfil,
-    DateTime versao,
+    int versao,
+    int indice,
   ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final concluidos = await _lerConcluidos();
-      concluidos[_chavePerfil(perfil)] = versao.toIso8601String();
-      await prefs.setString(_prefKey, jsonEncode(concluidos));
+      final progresso = await _lerProgressoLocal();
+      progresso[_chavePerfil(perfil)] = _ProgressoLocal(
+        versao: versao,
+        indice: indice,
+      );
+      await prefs.setString(
+        _prefKey,
+        jsonEncode(progresso.map((k, v) => MapEntry(k, v.toJson()))),
+      );
     } catch (_) {
-      // Pior caso: o tutorial aparece de novo na próxima vez — não é crítico.
+      // Pior caso: o banner de retomada não aparece — não é crítico.
     }
+    onboardingProgressoNotifier.value++;
+  }
+
+  /// Documento da própria pessoa em `academias/{academiaId}/{colecao}/{id}`
+  /// — fonte de verdade de "já concluiu o onboarding" (por conta, não por
+  /// aparelho). `colecao` não é dedutível só pelo perfil (ex.: Admin dono da
+  /// academia mora em `usuarios`; Admin promovido depois mora em
+  /// `funcionarios`) — por isso vem sempre do `StoredUser` salvo no login.
+  static DocumentReference<Map<String, dynamic>>? _docUsuario(
+    StoredUser? user,
+  ) {
+    if (user == null || user.academiaId == null || user.id.isEmpty) {
+      return null;
+    }
+    return FirebaseFirestore.instance
+        .collection('academias')
+        .doc(user.academiaId)
+        .collection(user.colecao)
+        .doc(user.id);
+  }
+
+  static Future<bool> _concluidoRemoto(int versaoAtual) async {
+    try {
+      final user = await AuthStorage.getUser();
+      final doc = _docUsuario(user);
+      if (doc == null) return false;
+      final snap = await doc.get();
+      final estado = snap.data()?['onboarding_estado'] as Map<String, dynamic>?;
+      if (estado == null) return false;
+      final versaoSalva = (estado['versao'] as num?)?.toInt();
+      return estado['concluido'] == true && versaoSalva == versaoAtual;
+    } catch (_) {
+      return false; // Nunca bloqueia o uso do app.
+    }
+  }
+
+  static Future<void> _marcarConcluidoRemoto(int versaoAtual) async {
+    try {
+      final user = await AuthStorage.getUser();
+      final doc = _docUsuario(user);
+      if (doc == null) return;
+      await doc.set({
+        'onboarding_estado': {'versao': versaoAtual, 'concluido': true},
+      }, SetOptions(merge: true));
+    } catch (_) {
+      // Pior caso: o tutorial aparece de novo — não é crítico.
+    }
+    onboardingProgressoNotifier.value++;
   }
 
   static Future<List<OnboardingPasso>> _buscarPassos(
@@ -129,34 +223,43 @@ abstract final class OnboardingService {
         .where('perfil', isEqualTo: _chavePerfil(perfil))
         .where('ativo', isEqualTo: true)
         .get();
-    final passos = snap.docs.map(OnboardingPasso.fromDoc).whereType<OnboardingPasso>().toList();
-    passos.sort((a, b) => a.atualizadoEm.compareTo(b.atualizadoEm));
+    final passos = snap.docs
+        .map(OnboardingPasso.fromDoc)
+        .whereType<OnboardingPasso>()
+        .toList();
+    passos.sort((a, b) => a.ordem.compareTo(b.ordem));
     return passos;
   }
 
   static Future<void> _mostrar(
     BuildContext context,
     OnboardingPerfil perfil,
-    List<OnboardingPasso> passos,
-  ) async {
+    List<OnboardingPasso> passos, {
+    int paginaInicial = 0,
+  }) async {
     if (passos.isEmpty || !context.mounted) return;
-    final versao = passos
-        .map((p) => p.atualizadoEm)
-        .reduce((a, b) => a.isAfter(b) ? a : b);
+    final versao = _versaoDe(passos);
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
       useSafeArea: false,
       builder: (_) => _OnboardingFlow(
         passos: passos,
+        paginaInicial: paginaInicial,
         rootContext: context,
-        onFechar: () => _marcarConcluido(perfil, versao),
+        onFecharConcluido: () => _marcarConcluidoRemoto(versao),
+        onFecharParcial: (indice) =>
+            _salvarProgressoLocal(perfil, versao, indice),
       ),
     );
   }
 
-  /// Chamado no `initState` dos shells. Mostra o tutorial se o perfil logado
-  /// nunca viu (ou se algum passo foi editado/adicionado depois da última vez).
+  /// Chamado no `initState` dos shells. Fonte de verdade é a conta
+  /// (Firestore): se ela já concluiu essa versão do tutorial — inclusive
+  /// contas antigas migradas como "já concluído" — nunca mostra de novo
+  /// sozinho, em nenhum aparelho. Caso contrário, mostra em tela cheia, a
+  /// menos que já exista progresso parcial local (aí o
+  /// [OnboardingResumeBanner] cuida).
   static Future<void> checkAndShow(
     BuildContext context, {
     required String? perfilRaw,
@@ -167,13 +270,15 @@ abstract final class OnboardingService {
       final passos = await _buscarPassos(perfil);
       if (passos.isEmpty || !context.mounted) return;
 
-      final concluidos = await _lerConcluidos();
-      final maisRecente = passos
-          .map((p) => p.atualizadoEm)
-          .reduce((a, b) => a.isAfter(b) ? a : b);
-      final jaVisto = concluidos[_chavePerfil(perfil)] ==
-          maisRecente.toIso8601String();
-      if (jaVisto || !context.mounted) return;
+      final versaoAtual = _versaoDe(passos);
+      if (await _concluidoRemoto(versaoAtual)) return;
+      if (!context.mounted) return;
+
+      final progresso = (await _lerProgressoLocal())[_chavePerfil(perfil)];
+      if (progresso != null && progresso.versao == versaoAtual) {
+        return; // progresso parcial salvo — o banner cuida, não interrompe.
+      }
+      if (!context.mounted) return;
 
       await _mostrar(context, perfil, passos);
     } catch (_) {
@@ -181,7 +286,8 @@ abstract final class OnboardingService {
     }
   }
 
-  /// Usado pelo botão "Ver tutorial novamente" — ignora o que já foi visto.
+  /// Usado pelo botão "Ver tutorial novamente" — ignora o que já foi visto e
+  /// recomeça do passo 0.
   static Future<void> mostrarAgora(
     BuildContext context, {
     required String? perfilRaw,
@@ -197,6 +303,141 @@ abstract final class OnboardingService {
       return;
     }
     await _mostrar(context, perfil, passos);
+  }
+
+  /// Progresso parcial salvo pra esse perfil (pra versão atual dos passos),
+  /// ou `null` se não há nada pra retomar (conta já concluiu, nunca
+  /// começou, ou sem passos cadastrados). Usado pelo
+  /// [OnboardingResumeBanner].
+  static Future<({int indice, int total})?> progressoAtual(
+    String? perfilRaw,
+  ) async {
+    final perfil = onboardingPerfilForRole(perfilRaw);
+    if (perfil == null) return null;
+    final passos = await _buscarPassos(perfil);
+    if (passos.isEmpty) return null;
+    final versaoAtual = _versaoDe(passos);
+    if (await _concluidoRemoto(versaoAtual)) return null;
+    final progresso = (await _lerProgressoLocal())[_chavePerfil(perfil)];
+    if (progresso == null || progresso.versao != versaoAtual) return null;
+    return (
+      indice: progresso.indice.clamp(0, passos.length - 1),
+      total: passos.length,
+    );
+  }
+
+  /// Reabre o tutorial a partir do passo salvo em [progressoAtual].
+  static Future<void> retomar(
+    BuildContext context, {
+    required String? perfilRaw,
+  }) async {
+    final perfil = onboardingPerfilForRole(perfilRaw);
+    if (perfil == null) return;
+    final passos = await _buscarPassos(perfil);
+    if (!context.mounted || passos.isEmpty) return;
+    final versaoAtual = _versaoDe(passos);
+    final progresso = (await _lerProgressoLocal())[_chavePerfil(perfil)];
+    final paginaInicial = progresso != null && progresso.versao == versaoAtual
+        ? progresso.indice.clamp(0, passos.length - 1)
+        : 0;
+    if (!context.mounted) return;
+    await _mostrar(context, perfil, passos, paginaInicial: paginaInicial);
+  }
+}
+
+/// Card compacto pra retomar um tutorial em andamento — aparece na tela
+/// inicial de cada perfil quando há progresso parcial salvo (o usuário
+/// navegou por um passo com botão de ação sem concluir o tutorial todo).
+class OnboardingResumeBanner extends StatefulWidget {
+  const OnboardingResumeBanner({super.key, required this.perfilRaw});
+
+  final String? perfilRaw;
+
+  @override
+  State<OnboardingResumeBanner> createState() => _OnboardingResumeBannerState();
+}
+
+class _OnboardingResumeBannerState extends State<OnboardingResumeBanner> {
+  ({int indice, int total})? _progresso;
+
+  @override
+  void initState() {
+    super.initState();
+    onboardingProgressoNotifier.addListener(_checar);
+    _checar();
+  }
+
+  @override
+  void dispose() {
+    onboardingProgressoNotifier.removeListener(_checar);
+    super.dispose();
+  }
+
+  Future<void> _checar() async {
+    final progresso = await OnboardingService.progressoAtual(widget.perfilRaw);
+    if (mounted) setState(() => _progresso = progresso);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progresso = _progresso;
+    if (progresso == null) return const SizedBox.shrink();
+    return Material(
+      color: context.c.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () =>
+            OnboardingService.retomar(context, perfilRaw: widget.perfilRaw),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Icon(Icons.school_rounded, color: context.sem.goldOnSurface),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Continue seu tutorial',
+                      style: TextStyle(
+                        color: context.c.onSurface,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: progresso.indice / progresso.total,
+                        minHeight: 5,
+                        backgroundColor: context.c.outlineVariant,
+                        color: context.c.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Passo ${progresso.indice + 1} de ${progresso.total}',
+                      style: TextStyle(
+                        color: context.c.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: context.c.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -216,7 +457,8 @@ class OnboardingMenuTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => OnboardingService.mostrarAgora(context, perfilRaw: perfilRaw),
+        onTap: () =>
+            OnboardingService.mostrarAgora(context, perfilRaw: perfilRaw),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           child: Row(
@@ -254,20 +496,24 @@ class _OnboardingFlow extends StatefulWidget {
   const _OnboardingFlow({
     required this.passos,
     required this.rootContext,
-    required this.onFechar,
+    required this.onFecharConcluido,
+    required this.onFecharParcial,
+    this.paginaInicial = 0,
   });
 
   final List<OnboardingPasso> passos;
+  final int paginaInicial;
   final BuildContext rootContext;
-  final Future<void> Function() onFechar;
+  final Future<void> Function() onFecharConcluido;
+  final Future<void> Function(int indice) onFecharParcial;
 
   @override
   State<_OnboardingFlow> createState() => _OnboardingFlowState();
 }
 
 class _OnboardingFlowState extends State<_OnboardingFlow> {
-  final _controller = PageController();
-  int _indice = 0;
+  late final _controller = PageController(initialPage: widget.paginaInicial);
+  late int _indice = widget.paginaInicial;
 
   @override
   void dispose() {
@@ -275,25 +521,32 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
     super.dispose();
   }
 
-  Future<void> _fechar() async {
-    await widget.onFechar();
+  Future<void> _fecharConcluido() async {
+    await widget.onFecharConcluido();
+    if (mounted) Navigator.of(context).maybePop();
+  }
+
+  Future<void> _fecharParcial() async {
+    await widget.onFecharParcial(_indice);
     if (mounted) Navigator.of(context).maybePop();
   }
 
   Future<void> _avancar() async {
+    final passo = widget.passos[_indice];
     final ultimo = _indice == widget.passos.length - 1;
-    if (ultimo) {
-      final passo = widget.passos[_indice];
-      await _fechar();
-      if (passo.rota != null && widget.rootContext.mounted) {
-        widget.rootContext.push(passo.rota!);
+    if (passo.rota != null) {
+      // Navegar por um passo que não é o último só guarda o progresso — o
+      // usuário ainda não terminou o tutorial, precisa poder retomar depois.
+      if (ultimo) {
+        await _fecharConcluido();
+      } else {
+        await _fecharParcial();
       }
+      if (widget.rootContext.mounted) widget.rootContext.push(passo.rota!);
       return;
     }
-    final passo = widget.passos[_indice];
-    if (passo.rota != null) {
-      await _fechar();
-      if (widget.rootContext.mounted) widget.rootContext.push(passo.rota!);
+    if (ultimo) {
+      await _fecharConcluido();
       return;
     }
     _controller.nextPage(
@@ -316,7 +569,7 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton(
-                    onPressed: _fechar,
+                    onPressed: _fecharConcluido,
                     child: Text(
                       'Pular',
                       style: TextStyle(color: context.c.onSurfaceVariant),
@@ -417,8 +670,8 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
                     widget.passos[_indice].rota != null
                         ? widget.passos[_indice].botaoLabel
                         : (_indice == widget.passos.length - 1
-                            ? 'Concluir'
-                            : 'Próximo'),
+                              ? 'Concluir'
+                              : 'Próximo'),
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),

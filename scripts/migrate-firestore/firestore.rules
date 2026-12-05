@@ -176,7 +176,7 @@ service cloud.firestore {
       allow update: if isAdminOuSecretaria(academiaId) ||
         (isAuth() &&
          resource.data.get('firebaseUid', resource.data.get('firebase_uid', '')) == request.auth.uid &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fotoBase64', 'atualizado_em', 'faixaPrincipalModalidadeId']));
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fotoBase64', 'atualizado_em', 'faixaPrincipalModalidadeId', 'onboarding_estado']));
       allow delete: if isAdminOuSecretaria(academiaId);
     }
 
@@ -185,7 +185,13 @@ service cloud.firestore {
       allow create: if isAdminOuSecretaria(academiaId) &&
         dentroDoLimiteGratuito(academiaId, 'funcionarios_contagem', 1);
       allow delete: if isAdminOuSecretaria(academiaId);
-      allow update: if isAdminOuSecretaria(academiaId);
+      // Além do Admin/Secretaria (gerenciando qualquer funcionário), a
+      // própria pessoa (ex: Professor) pode marcar só o próprio progresso do
+      // tutorial de onboarding — nada mais.
+      allow update: if isAdminOuSecretaria(academiaId) ||
+        (isAuth() &&
+         resource.data.get('firebaseUid', resource.data.get('firebase_uid', '')) == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['onboarding_estado']));
     }
 
     // Presencas: qualquer membro pode criar (self-checkin) e ler

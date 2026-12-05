@@ -1,3 +1,7 @@
+import 'dart:io' show Platform;
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -65,5 +69,65 @@ abstract final class BiometricAuthService {
     } catch (_) {
       return null;
     }
+  }
+
+  static IconData get icone =>
+      Platform.isIOS ? Icons.face_rounded : Icons.fingerprint_rounded;
+
+  static String get label => Platform.isIOS ? 'Face ID' : 'digital';
+}
+
+/// Pede a senha atual (reautentica) e, se confirmada, ativa o login
+/// biométrico com ela — usado pelas telas de Configurações/Perfil quando a
+/// pessoa quer ativar manualmente (sem precisar esperar o diálogo
+/// automático que só aparece depois de um login manual).
+Future<bool> ativarBiometriaComSenhaAtual(BuildContext context) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null || user.email == null) return false;
+
+  final senhaCtrl = TextEditingController();
+  final senha = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: Icon(BiometricAuthService.icone),
+      title: Text('Ativar login por ${BiometricAuthService.label}'),
+      content: TextField(
+        controller: senhaCtrl,
+        obscureText: true,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Confirme sua senha atual',
+        ),
+        onSubmitted: (v) => Navigator.of(ctx).pop(v),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(senhaCtrl.text),
+          child: const Text('Ativar'),
+        ),
+      ],
+    ),
+  );
+  if (senha == null || senha.isEmpty) return false;
+
+  try {
+    final credential = EmailAuthProvider.credential(
+      email: user.email!,
+      password: senha,
+    );
+    await user.reauthenticateWithCredential(credential);
+    await BiometricAuthService.ativar(identificador: user.email!, senha: senha);
+    return true;
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Senha incorreta.')));
+    }
+    return false;
   }
 }

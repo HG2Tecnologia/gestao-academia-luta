@@ -4,6 +4,7 @@ import '../../core/auth_storage.dart';
 import '../../core/firestore_service.dart';
 import '../../core/frequencia_treino.dart';
 import '../../core/graduacao_order.dart';
+import '../../core/onboarding_service.dart';
 import '../../core/pagamento_status.dart';
 import '../../core/perfil_switch.dart';
 import '../../core/tab_refresh.dart';
@@ -379,6 +380,9 @@ class _AlunoHomeScreenState extends State<AlunoHomeScreen> {
                 onAvatar: () => context.go('/aluno/perfil'),
               ),
               const SizedBox(height: AppSpacing.lg),
+
+              const OnboardingResumeBanner(perfilRaw: 'Aluno'),
+              const SizedBox(height: AppSpacing.md),
 
               // ── Graduação ──────────────────────────────
               _graduacaoCard(graduacaoAtual),

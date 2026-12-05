@@ -97,6 +97,7 @@ abstract class ProfileSessionService {
       email: remoto['email']?.toString() ?? local?.email ?? '',
       perfil: perfil,
       academiaId: academiaId,
+      colecao: colecao,
       permissoes: permissoes,
       perfis: perfis,
       mustChangePassword: remoto['must_change_password'] == true,

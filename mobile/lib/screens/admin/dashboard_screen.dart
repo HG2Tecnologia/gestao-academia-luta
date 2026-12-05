@@ -6,6 +6,7 @@ import '../../core/ad_banner.dart';
 import '../../core/auth_storage.dart';
 import '../../core/drawer_helper.dart';
 import '../../core/firestore_service.dart';
+import '../../core/onboarding_service.dart';
 import '../../core/paywall_modal.dart';
 import '../../core/plan_service.dart';
 import '../../core/pro_gate.dart';
@@ -286,7 +287,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         backgroundColor: dialogContext.c.surfaceContainer,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: dialogContext.c.primary.withValues(alpha: 0.4)),
+          side: BorderSide(
+            color: dialogContext.c.primary.withValues(alpha: 0.4),
+          ),
         ),
         title: Row(
           children: [
@@ -310,12 +313,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           children: [
             Text(
               l.dashWelcomeBody1,
-              style: TextStyle(fontSize: 13.5, height: 1.45, color: dialogContext.c.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: dialogContext.c.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 12),
             Text(
               l.dashWelcomeBody2,
-              style: TextStyle(fontSize: 13.5, height: 1.45, color: dialogContext.c.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: dialogContext.c.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -326,7 +337,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               style: FilledButton.styleFrom(
                 backgroundColor: dialogContext.c.primary,
                 foregroundColor: dialogContext.c.onPrimary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
               onPressed: () => Navigator.of(dialogContext).pop(),
@@ -399,6 +412,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           slivers: [
             SliverToBoxAdapter(child: _buildHeader()),
             SliverToBoxAdapter(child: _buildPlanStatus()),
+            SliverToBoxAdapter(
+              child: OnboardingResumeBanner(perfilRaw: _user?.perfil),
+            ),
             if (_loading)
               const SliverToBoxAdapter(
                 child: Padding(

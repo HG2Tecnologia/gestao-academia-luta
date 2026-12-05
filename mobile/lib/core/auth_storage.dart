@@ -7,6 +7,12 @@ class StoredUser {
   final String email;
   final String perfil;
   final String? academiaId;
+  // Coleção real do documento desta pessoa em
+  // `academias/{academiaId}/{colecao}/{id}` — 'usuarios' ou 'funcionarios'.
+  // NÃO é dedutível só pelo `perfil`: o Admin que criou a academia mora em
+  // `usuarios`, mas um Admin promovido depois pela tela de Equipe mora em
+  // `funcionarios`.
+  final String colecao;
   final Map<String, bool> permissoes;
   // Lista de perfis para grupo familiar (alunos com mesmo e-mail/telefone)
   final List<Map<String, dynamic>> perfis;
@@ -20,35 +26,39 @@ class StoredUser {
     required this.email,
     required this.perfil,
     this.academiaId,
+    this.colecao = 'usuarios',
     this.permissoes = const {},
     this.perfis = const [],
     this.mustChangePassword = false,
   });
 
   factory StoredUser.fromJson(Map<String, dynamic> j) => StoredUser(
-        id: j['id'] ?? '',
-        nome: j['nome'] ?? '',
-        email: j['email'] ?? '',
-        perfil: j['perfil'] ?? '',
-        academiaId: j['academiaId'],
-        permissoes: (j['permissoes'] as Map<String, dynamic>? ?? {})
-            .map((k, v) => MapEntry(k, v == true)),
-        perfis: (j['perfis'] as List<dynamic>? ?? [])
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList(),
-        mustChangePassword: j['mustChangePassword'] == true,
-      );
+    id: j['id'] ?? '',
+    nome: j['nome'] ?? '',
+    email: j['email'] ?? '',
+    perfil: j['perfil'] ?? '',
+    academiaId: j['academiaId'],
+    colecao: j['colecao'] as String? ?? 'usuarios',
+    permissoes: (j['permissoes'] as Map<String, dynamic>? ?? {}).map(
+      (k, v) => MapEntry(k, v == true),
+    ),
+    perfis: (j['perfis'] as List<dynamic>? ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList(),
+    mustChangePassword: j['mustChangePassword'] == true,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'nome': nome,
-        'email': email,
-        'perfil': perfil,
-        'academiaId': academiaId,
-        'permissoes': permissoes,
-        'perfis': perfis,
-        'mustChangePassword': mustChangePassword,
-      };
+    'id': id,
+    'nome': nome,
+    'email': email,
+    'perfil': perfil,
+    'academiaId': academiaId,
+    'colecao': colecao,
+    'permissoes': permissoes,
+    'perfis': perfis,
+    'mustChangePassword': mustChangePassword,
+  };
 
   bool temPermissao(String chave) {
     // Admin sempre tem tudo
@@ -83,7 +93,11 @@ abstract class AuthStorage {
     }
   }
 
-  static Future<void> save(String token, StoredUser user, {String? refreshToken}) async {
+  static Future<void> save(
+    String token,
+    StoredUser user, {
+    String? refreshToken,
+  }) async {
     final p = await SharedPreferences.getInstance();
     await p.setString(_tokenKey, token);
     await p.setString(_userKey, jsonEncode(user.toJson()));

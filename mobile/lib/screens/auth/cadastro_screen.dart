@@ -193,6 +193,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
           email: email,
           perfil: 'Admin',
           academiaId: academiaId,
+          colecao: 'usuarios',
         ),
       );
 

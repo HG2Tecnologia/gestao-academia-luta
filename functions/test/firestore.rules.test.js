@@ -642,3 +642,61 @@ test("cliente não escolhe a data de criação da academia", async () => {
   await assertFails(admin.doc("academias/academy-fixture").update({ criado_em: new Date() }));
   await assertFails(admin.doc("academias/academy-fixture").update({ web_cortesia_ate: new Date() }));
 });
+
+test("Professor marca o próprio progresso do onboarding, mas não altera outros campos do próprio doc", async () => {
+  const uid = "prof-onboarding";
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const firestore = context.firestore();
+    await firestore.doc(`usuariosFirebase/${uid}`).set({
+      schemaVersion: 2,
+      academiaId: "academy-fixture",
+      perfil: "Professor",
+      academy_ids: ["academy-fixture"],
+      roles_by_academy: { "academy-fixture": ["Professor"] },
+    });
+    await firestore.doc("academias/academy-fixture/funcionarios/prof-doc").set({
+      nome: "Professor Fixture",
+      perfil: "Professor",
+      firebaseUid: uid,
+      permissoes: { tela_turmas: true },
+    });
+  });
+  const db = environment.authenticatedContext(uid).firestore();
+
+  await assertSucceeds(
+    db.doc("academias/academy-fixture/funcionarios/prof-doc").update({
+      onboarding_estado: { versao: "2026-01-01T00:00:00.000Z", concluido: true },
+    }),
+  );
+  await assertFails(
+    db.doc("academias/academy-fixture/funcionarios/prof-doc").update({
+      permissoes: { tela_turmas: false },
+    }),
+  );
+});
+
+test("Aluno marca o próprio progresso do onboarding no doc de usuarios", async () => {
+  const uid = "aluno-onboarding";
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const firestore = context.firestore();
+    await firestore.doc(`usuariosFirebase/${uid}`).set({
+      schemaVersion: 2,
+      academiaId: "academy-fixture",
+      perfil: "Aluno",
+      academy_ids: ["academy-fixture"],
+      roles_by_academy: { "academy-fixture": ["Aluno"] },
+    });
+    await firestore.doc("academias/academy-fixture/usuarios/aluno-onboarding-doc").set({
+      nome: "Aluno Fixture",
+      perfil: 3,
+      firebaseUid: uid,
+    });
+  });
+  const db = environment.authenticatedContext(uid).firestore();
+
+  await assertSucceeds(
+    db.doc("academias/academy-fixture/usuarios/aluno-onboarding-doc").update({
+      onboarding_estado: { versao: "2026-01-01T00:00:00.000Z", concluido: true },
+    }),
+  );
+});

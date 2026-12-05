@@ -263,6 +263,7 @@ Future<void> mostrarTrocarPerfil(BuildContext context) async {
       email: sessionUser.email,
       perfil: novoPerfilNome,
       academiaId: novaAcademiaId,
+      colecao: novaColecao,
       permissoes: novasPermissoes,
       perfis: sessionUser.perfis,
     ),

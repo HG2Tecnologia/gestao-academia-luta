@@ -70,6 +70,7 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
   int _notifGraduacaoPresencasMinimas = 40;
   bool _reconhecimentoFacialAtivo = false;
   bool _biometriaAtivada = false;
+  bool _biometriaSuportada = false;
 
   @override
   void initState() {
@@ -77,6 +78,9 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
     _load();
     BiometricAuthService.estaAtivada().then((v) {
       if (mounted) setState(() => _biometriaAtivada = v);
+    });
+    BiometricAuthService.suportado().then((v) {
+      if (mounted) setState(() => _biometriaSuportada = v);
     });
   }
 
@@ -551,26 +555,51 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
                                 );
                               },
                             ),
-                            if (_biometriaAtivada)
+                            if (_biometriaSuportada)
                               _NavRow(
                                 icon: Icons.fingerprint_rounded,
                                 titulo: 'Login por Face ID/digital',
-                                subtitulo: 'Ativado neste aparelho — toque pra desativar',
+                                subtitulo: _biometriaAtivada
+                                    ? 'Ativado neste aparelho — toque pra desativar'
+                                    : 'Toque para ativar neste aparelho',
                                 onTap: () async {
+                                  if (!_biometriaAtivada) {
+                                    final ativou =
+                                        await ativarBiometriaComSenhaAtual(
+                                          context,
+                                        );
+                                    if (ativou && mounted) {
+                                      setState(() => _biometriaAtivada = true);
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Login biométrico ativado.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return;
+                                  }
                                   final confirmar = await showDialog<bool>(
                                     context: context,
                                     builder: (ctx) => AlertDialog(
-                                      title: const Text('Desativar login biométrico?'),
+                                      title: const Text(
+                                        'Desativar login biométrico?',
+                                      ),
                                       content: const Text(
                                         'Na próxima vez você vai precisar digitar login e senha de novo.',
                                       ),
                                       actions: [
                                         TextButton(
-                                          onPressed: () => Navigator.of(ctx).pop(false),
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(false),
                                           child: const Text('Cancelar'),
                                         ),
                                         FilledButton(
-                                          onPressed: () => Navigator.of(ctx).pop(true),
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(true),
                                           child: const Text('Desativar'),
                                         ),
                                       ],
@@ -578,7 +607,8 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
                                   );
                                   if (confirmar == true) {
                                     await BiometricAuthService.desativar();
-                                    if (mounted) setState(() => _biometriaAtivada = false);
+                                    if (mounted)
+                                      setState(() => _biometriaAtivada = false);
                                   }
                                 },
                               ),
@@ -2100,7 +2130,10 @@ class _CarenciaSheetState extends State<_CarenciaSheet> {
 // ─── Sheet: presenças mínimas pra alerta de "próximo de graduar" ──────────
 
 class _PresencasGraduacaoSheet extends StatefulWidget {
-  const _PresencasGraduacaoSheet({required this.inicial, required this.onSalvar});
+  const _PresencasGraduacaoSheet({
+    required this.inicial,
+    required this.onSalvar,
+  });
   final int inicial;
   final Future<bool> Function(int) onSalvar;
 
@@ -2151,7 +2184,9 @@ class _PresencasGraduacaoSheetState extends State<_PresencasGraduacaoSheet> {
                     : null,
                 icon: Icon(
                   Icons.add_circle_outline_rounded,
-                  color: _presencas < 300 ? context.c.primary : context.c.outline,
+                  color: _presencas < 300
+                      ? context.c.primary
+                      : context.c.outline,
                 ),
               ),
             ],
@@ -2361,7 +2396,10 @@ class _LimiteDiasSemanaSheetState extends State<_LimiteDiasSemanaSheet> {
             activeColor: context.c.primary,
             title: Text(
               _l.cfgWeeklyLimitModeOff,
-              style: TextStyle(color: context.c.onSurface, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: context.c.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             subtitle: Text(
               _l.cfgWeeklyLimitModeOffSub,
@@ -2375,7 +2413,10 @@ class _LimiteDiasSemanaSheetState extends State<_LimiteDiasSemanaSheet> {
             activeColor: context.c.primary,
             title: Text(
               _l.cfgWeeklyLimitModeWarn,
-              style: TextStyle(color: context.c.onSurface, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: context.c.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             subtitle: Text(
               _l.cfgWeeklyLimitModeWarnSub,
@@ -2389,7 +2430,10 @@ class _LimiteDiasSemanaSheetState extends State<_LimiteDiasSemanaSheet> {
             activeColor: context.c.primary,
             title: Text(
               _l.cfgWeeklyLimitModeBlock,
-              style: TextStyle(color: context.c.onSurface, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: context.c.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             subtitle: Text(
               _l.cfgWeeklyLimitModeBlockSub,
@@ -2627,7 +2671,8 @@ class BotaoExcluirContaAcademia extends StatefulWidget {
   const BotaoExcluirContaAcademia({super.key});
 
   @override
-  State<BotaoExcluirContaAcademia> createState() => _BotaoExcluirContaAcademiaState();
+  State<BotaoExcluirContaAcademia> createState() =>
+      _BotaoExcluirContaAcademiaState();
 }
 
 class _BotaoExcluirContaAcademiaState extends State<BotaoExcluirContaAcademia> {
@@ -2664,7 +2709,8 @@ class _BotaoExcluirContaAcademiaState extends State<BotaoExcluirContaAcademia> {
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) {
-          final confere = nomeAcademia.isNotEmpty &&
+          final confere =
+              nomeAcademia.isNotEmpty &&
               _normalizarNome(nomeCtrl.text) == _normalizarNome(nomeAcademia);
           return AlertDialog(
             backgroundColor: context.c.surfaceContainer,
@@ -2708,8 +2754,9 @@ class _BotaoExcluirContaAcademiaState extends State<BotaoExcluirContaAcademia> {
                 ),
               ),
               TextButton(
-                onPressed:
-                    confere ? () => Navigator.pop(dialogCtx, true) : null,
+                onPressed: confere
+                    ? () => Navigator.pop(dialogCtx, true)
+                    : null,
                 child: Text(
                   _l.commonDelete,
                   style: TextStyle(
@@ -2750,9 +2797,11 @@ class _BotaoExcluirContaAcademiaState extends State<BotaoExcluirContaAcademia> {
     } on FirebaseFunctionsException catch (e) {
       debugPrint('excluirMinhaConta falhou: ${e.code} ${e.message}');
       if (!mounted) return;
-      _mostrarErro(e.code == 'failed-precondition'
-          ? _l.cfgDeleteAdminNameMismatch
-          : _l.cfgDeleteAccountError);
+      _mostrarErro(
+        e.code == 'failed-precondition'
+            ? _l.cfgDeleteAdminNameMismatch
+            : _l.cfgDeleteAccountError,
+      );
     } catch (e) {
       debugPrint('excluirMinhaConta falhou: $e');
       if (!mounted) return;

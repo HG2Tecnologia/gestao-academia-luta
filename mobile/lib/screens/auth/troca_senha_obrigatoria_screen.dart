@@ -56,6 +56,7 @@ class _TrocaSenhaObrigatoriaScreenState
             email: stored.email,
             perfil: stored.perfil,
             academiaId: stored.academiaId,
+            colecao: stored.colecao,
             permissoes: stored.permissoes,
             perfis: stored.perfis,
             mustChangePassword: false,

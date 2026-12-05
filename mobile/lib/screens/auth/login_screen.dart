@@ -92,7 +92,10 @@ class _LoginScreenState extends State<LoginScreen> {
   /// bem-sucedida — é o único momento em que a senha em texto puro ainda
   /// está disponível (depois disso ela nunca mais é guardada em lugar
   /// nenhum, só o token de sessão do Firebase).
-  Future<void> _ofertarAtivarBiometria(String identificador, String senha) async {
+  Future<void> _ofertarAtivarBiometria(
+    String identificador,
+    String senha,
+  ) async {
     if (await BiometricAuthService.estaAtivada()) return;
     if (!await BiometricAuthService.suportado()) return;
     if (!mounted) return;
@@ -117,7 +120,10 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     if (ativar == true) {
-      await BiometricAuthService.ativar(identificador: identificador, senha: senha);
+      await BiometricAuthService.ativar(
+        identificador: identificador,
+        senha: senha,
+      );
     }
   }
 
@@ -316,6 +322,7 @@ class _LoginScreenState extends State<LoginScreen> {
       String perfilNome = userData['perfil'] as String? ?? 'Aluno';
       String? academiaId = userData['academiaId'] as String?;
       String nomeUsuario = userData['nome'] as String? ?? '';
+      String colecao = userData['colecao'] as String? ?? 'usuarios';
 
       if (perfisLista.length > 1 && mounted) {
         // Já veio de um card "Sou aluno/responsável" ou "Sou uma academia" —
@@ -336,6 +343,7 @@ class _LoginScreenState extends State<LoginScreen> {
           // sem isso o app continuava navegando/aplicando permissões do
           // perfil original, ignorando a escolha do usuário.
           final colecaoSel = selecionado['colecao'] as String? ?? 'usuarios';
+          colecao = colecaoSel;
           perfilNome = selecionado['perfil_nome'] as String? ?? perfilNome;
           if (colecaoSel == 'funcionarios' && academiaId != null) {
             final func = await firestoreService.getFuncionario(
@@ -376,6 +384,7 @@ class _LoginScreenState extends State<LoginScreen> {
           email: userData['email'] as String? ?? credential.user?.email ?? '',
           perfil: perfilNome,
           academiaId: academiaId,
+          colecao: colecao,
           permissoes: permissoes,
           perfis: perfisLista,
           mustChangePassword: userData['must_change_password'] == true,
