@@ -208,13 +208,7 @@ export class AlunoFormComponent implements OnInit, OnDestroy {
 
     if (digitos) {
       const emOutraAcademia = await this.acessoService.telefoneEmOutraAcademia(telefone ?? '').catch(() => false);
-      if (emOutraAcademia) {
-        await this.dialogService.alert(
-          'Esse telefone já está cadastrado em outra academia. Peça para a pessoa remover o cadastro antigo (ou avisar a outra academia) antes de continuar — telefones não podem representar alunos de academias diferentes.',
-          { titulo: 'Telefone já está em outra academia' },
-        );
-        return null;
-      }
+      if (emOutraAcademia) return null;
     }
 
     if (emailLimpo) {

@@ -76,6 +76,10 @@ export class AcessoService {
           apenasVincular: escolha === 'manterAtual',
         });
       }
+      if (erro?.details?.code === 'telefone_em_outra_academia') {
+        await this.avisarTelefoneEmOutraAcademia(erro.details);
+        return false;
+      }
       const prefixo = pedido.motivo === 'redefinicao'
         ? 'Não foi possível redefinir a senha'
         : 'Não foi possível gerar a senha de acesso';
@@ -122,6 +126,44 @@ export class AcessoService {
     return escolha === 'confirmar' ? 'gerarNova' : 'manterAtual';
   }
 
+  /**
+   * Telefone/e-mail pertence a um cadastro de outra academia — nunca oferece
+   * "vincular"/"sobrescrever" nesse caso (isso juntaria dados de empresas
+   * diferentes). Só explica e, se a outra academia deixou contato
+   * cadastrado, oferece abrir WhatsApp ou e-mail pra avisar.
+   */
+  private async avisarTelefoneEmOutraAcademia(details: {
+    academiaNome?: string; contatoEmail?: string; contatoTelefone?: string;
+  }): Promise<void> {
+    const nome = details.academiaNome ? ` (${details.academiaNome})` : '';
+    const mensagem =
+      `Esse telefone ou e-mail já está cadastrado em outra academia${nome}. ` +
+      'É necessário inativar ou excluir esse cadastro lá antes de usá-lo aqui.';
+
+    const digitos = (details.contatoTelefone ?? '').replace(/\D/g, '');
+    const temWhatsapp = digitos.length >= 10 && digitos.length <= 13;
+    const temEmail = !!details.contatoEmail;
+
+    if (!temWhatsapp && !temEmail) {
+      await this.dialog.alert(mensagem, { titulo: 'Telefone já está em outra academia' });
+      return;
+    }
+
+    const contato = await this.dialog.confirm(mensagem, {
+      titulo: 'Telefone já está em outra academia',
+      textoConfirmar: 'Entrar em contato',
+      textoCancelar: 'Cancelar',
+    });
+    if (!contato) return;
+
+    if (temWhatsapp) {
+      const comDdi = digitos.startsWith('55') ? digitos : `55${digitos}`;
+      window.open(`https://wa.me/${comDdi}`, '_blank');
+    } else if (temEmail) {
+      window.open(`mailto:${details.contatoEmail}`, '_blank');
+    }
+  }
+
   /** Checagem prévia, antes de criar o cadastro — cancelar aqui não deixa nada pela metade. */
   async contatoJaTemSenha(telefone: string, email: string): Promise<boolean> {
     const chamar = httpsCallable(functions, 'checkContatoCompartilhado');
@@ -142,7 +184,12 @@ export class AcessoService {
     if (!digitos) return false;
     const chamar = httpsCallable(functions, 'telefoneEmOutraAcademia');
     const { data } = await chamar({ academiaId: this.academiaId, telefone });
-    return (data as { emOutraAcademia?: boolean }).emOutraAcademia === true;
+    const resposta = data as {
+      emOutraAcademia?: boolean; academiaNome?: string; contatoEmail?: string; contatoTelefone?: string;
+    };
+    if (resposta.emOutraAcademia !== true) return false;
+    await this.avisarTelefoneEmOutraAcademia(resposta);
+    return true;
   }
 
   /** Cadastro de outra coleção que já usa este telefone (professor que também é aluno e vice-versa). */

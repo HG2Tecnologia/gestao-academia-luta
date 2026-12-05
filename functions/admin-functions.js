@@ -405,6 +405,37 @@ async function executarAdminResetPassword(request) {
   // provisionada) não conta como conflito.
   const outros = alvo.filter((uid) => uid !== docUid);
 
+  // Bloqueio cross-academia: nenhuma das contas relacionadas por telefone/
+  // e-mail pode pertencer a OUTRA academia — diferente da checagem de
+  // `algumJaDefiniuSenha` abaixo (que é sobre família dentro da MESMA
+  // academia), aqui não existe opção de "vincular mesmo assim", nem para
+  // `motivo === 'redefinicao'` (um clique explícito de redefinir senha não
+  // pode mexer na conta de outra empresa). Bug real: telefone de teste
+  // reaproveitado em academias diferentes compartilhava login entre elas.
+  if (outros.length > 0) {
+    const contasOutros = await Promise.all(
+      outros.map((uid) => db.collection("usuariosFirebase").doc(uid).get()),
+    );
+    for (const snap of contasOutros) {
+      const refs = Array.isArray(snap.data()?.profile_refs) ? snap.data().profile_refs : [];
+      const outraAcademiaId = refs.map((r) => r.academiaId).find((id) => id && id !== academiaId);
+      if (outraAcademiaId) {
+        const outraAcademiaSnap = await db.collection("academias").doc(outraAcademiaId).get();
+        const outraAcademia = outraAcademiaSnap.data() || {};
+        throw new HttpsError(
+          "failed-precondition",
+          "Esse telefone ou e-mail já pertence a um cadastro de outra academia.",
+          {
+            code: "telefone_em_outra_academia",
+            academiaNome: outraAcademia.nome || "",
+            contatoEmail: outraAcademia.email || "",
+            contatoTelefone: outraAcademia.telefone || "",
+          },
+        );
+      }
+    }
+  }
+
   const confirmarSobrescrita = request.data?.confirmarSobrescrita === true;
   const apenasVincular = request.data?.apenasVincular === true;
 
@@ -598,8 +629,17 @@ exports.telefoneEmOutraAcademia = onCall(IDENTITY_FUNCTION_OPTIONS, async (reque
     throw error;
   }
 
-  const emOutra = profiles.some((profile) => profile.academiaId !== academiaId);
-  return { emOutraAcademia: emOutra };
+  const outro = profiles.find((profile) => profile.academiaId !== academiaId);
+  if (!outro) return { emOutraAcademia: false };
+
+  const outraAcademiaSnap = await db.collection("academias").doc(outro.academiaId).get();
+  const outraAcademia = outraAcademiaSnap.data() || {};
+  return {
+    emOutraAcademia: true,
+    academiaNome: outraAcademia.nome || "",
+    contatoEmail: outraAcademia.email || "",
+    contatoTelefone: outraAcademia.telefone || "",
+  };
 });
 
 exports.completeMandatoryPasswordChange = onCall(IDENTITY_FUNCTION_OPTIONS, async (request) => {
