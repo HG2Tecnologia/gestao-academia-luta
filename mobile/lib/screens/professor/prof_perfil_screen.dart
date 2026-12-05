@@ -40,7 +40,7 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
   void initState() {
     super.initState();
     _load();
-    BiometricAuthService.estaAtivada().then((v) {
+    BiometricAuthService.estaAtivada(contexto: 'academia').then((v) {
       if (mounted) setState(() => _biometriaAtivada = v);
     });
     BiometricAuthService.suportado().then((v) {
@@ -49,7 +49,10 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
   }
 
   Future<void> _ativarBiometria() async {
-    final ativou = await ativarBiometriaComSenhaAtual(context);
+    final ativou = await ativarBiometriaComSenhaAtual(
+      context,
+      contexto: 'academia',
+    );
     if (ativou && mounted) {
       setState(() => _biometriaAtivada = true);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -79,7 +82,7 @@ class _ProfPerfilScreenState extends State<ProfPerfilScreen> {
       ),
     );
     if (confirmar == true) {
-      await BiometricAuthService.desativar();
+      await BiometricAuthService.desativar(contexto: 'academia');
       if (mounted) setState(() => _biometriaAtivada = false);
     }
   }

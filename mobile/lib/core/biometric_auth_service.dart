@@ -10,11 +10,20 @@ import 'package:local_auth/local_auth.dart';
 /// (iOS) / Keystore (Android) via `flutter_secure_storage` — nunca em
 /// `SharedPreferences`/texto puro. O prompt biométrico nativo é a única
 /// forma de recuperar essas credenciais de volta.
+///
+/// As credenciais são guardadas por `contexto` ('aluno' ou 'academia' — o
+/// mesmo valor usado pela tela de login) em vez de uma única chave global.
+/// Sem isso, ativar a biometria como Admin e depois tentar usá-la na tela de
+/// login do Aluno (no mesmo aparelho) devolvia a senha do Admin — bug real
+/// reportado: biometria ativada num perfil logava automaticamente com as
+/// credenciais de outro.
 abstract final class BiometricAuthService {
   static const _storage = FlutterSecureStorage();
-  static const _keyIdentificador = 'biometria_identificador';
-  static const _keySenha = 'biometria_senha';
   static final _localAuth = LocalAuthentication();
+
+  static String _keyIdentificador(String contexto) =>
+      'biometria_identificador_$contexto';
+  static String _keySenha(String contexto) => 'biometria_senha_$contexto';
 
   /// true quando o aparelho tem hardware biométrico com algo cadastrado
   /// (Face ID/digital já configurados no sistema).
@@ -28,9 +37,9 @@ abstract final class BiometricAuthService {
     }
   }
 
-  static Future<bool> estaAtivada() async {
+  static Future<bool> estaAtivada({required String contexto}) async {
     try {
-      final v = await _storage.read(key: _keyIdentificador);
+      final v = await _storage.read(key: _keyIdentificador(contexto));
       return v != null && v.isNotEmpty;
     } catch (_) {
       return false;
@@ -38,21 +47,26 @@ abstract final class BiometricAuthService {
   }
 
   static Future<void> ativar({
+    required String contexto,
     required String identificador,
     required String senha,
   }) async {
-    await _storage.write(key: _keyIdentificador, value: identificador);
-    await _storage.write(key: _keySenha, value: senha);
+    await _storage.write(
+      key: _keyIdentificador(contexto),
+      value: identificador,
+    );
+    await _storage.write(key: _keySenha(contexto), value: senha);
   }
 
-  static Future<void> desativar() async {
-    await _storage.delete(key: _keyIdentificador);
-    await _storage.delete(key: _keySenha);
+  static Future<void> desativar({required String contexto}) async {
+    await _storage.delete(key: _keyIdentificador(contexto));
+    await _storage.delete(key: _keySenha(contexto));
   }
 
   /// Mostra o prompt nativo; se aprovado, devolve (identificador, senha)
-  /// salvos. Retorna null se cancelado, recusado ou se não havia nada salvo.
-  static Future<(String, String)?> autenticar() async {
+  /// salvos para este contexto. Retorna null se cancelado, recusado ou se
+  /// não havia nada salvo.
+  static Future<(String, String)?> autenticar({required String contexto}) async {
     try {
       final aprovado = await _localAuth.authenticate(
         localizedReason: 'Confirme pra entrar no Sensei Manager',
@@ -62,8 +76,10 @@ abstract final class BiometricAuthService {
         ),
       );
       if (!aprovado) return null;
-      final identificador = await _storage.read(key: _keyIdentificador);
-      final senha = await _storage.read(key: _keySenha);
+      final identificador = await _storage.read(
+        key: _keyIdentificador(contexto),
+      );
+      final senha = await _storage.read(key: _keySenha(contexto));
       if (identificador == null || senha == null) return null;
       return (identificador, senha);
     } catch (_) {
@@ -75,13 +91,22 @@ abstract final class BiometricAuthService {
       Platform.isIOS ? Icons.face_rounded : Icons.fingerprint_rounded;
 
   static String get label => Platform.isIOS ? 'Face ID' : 'digital';
+
+  /// 'aluno' ou 'academia' (Admin/Secretaria/Professor compartilham a mesma
+  /// tela de login) — mesmo valor usado como `contexto` em toda a tela de
+  /// login, a partir do perfil da sessão atual.
+  static String contextoFromPerfil(String perfil) =>
+      perfil == 'Aluno' ? 'aluno' : 'academia';
 }
 
 /// Pede a senha atual (reautentica) e, se confirmada, ativa o login
 /// biométrico com ela — usado pelas telas de Configurações/Perfil quando a
 /// pessoa quer ativar manualmente (sem precisar esperar o diálogo
 /// automático que só aparece depois de um login manual).
-Future<bool> ativarBiometriaComSenhaAtual(BuildContext context) async {
+Future<bool> ativarBiometriaComSenhaAtual(
+  BuildContext context, {
+  required String contexto,
+}) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null || user.email == null) return false;
 
@@ -120,7 +145,11 @@ Future<bool> ativarBiometriaComSenhaAtual(BuildContext context) async {
       password: senha,
     );
     await user.reauthenticateWithCredential(credential);
-    await BiometricAuthService.ativar(identificador: user.email!, senha: senha);
+    await BiometricAuthService.ativar(
+      contexto: contexto,
+      identificador: user.email!,
+      senha: senha,
+    );
     return true;
   } catch (_) {
     if (context.mounted) {

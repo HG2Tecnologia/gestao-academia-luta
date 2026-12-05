@@ -69,7 +69,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _prepararBiometria() async {
-    final ativada = await BiometricAuthService.estaAtivada();
+    final ativada = await BiometricAuthService.estaAtivada(
+      contexto: widget.contexto!,
+    );
     if (!ativada || !mounted) return;
     final suportado = await BiometricAuthService.suportado();
     if (!mounted) return;
@@ -82,7 +84,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _tentarBiometria() async {
-    final credenciais = await BiometricAuthService.autenticar();
+    final credenciais = await BiometricAuthService.autenticar(
+      contexto: widget.contexto!,
+    );
     if (credenciais == null || !mounted) return;
     _idCtrl.text = credenciais.$1;
     _onIdChanged(credenciais.$1);
@@ -98,7 +102,9 @@ class _LoginScreenState extends State<LoginScreen> {
     String identificador,
     String senha,
   ) async {
-    if (await BiometricAuthService.estaAtivada()) return;
+    if (await BiometricAuthService.estaAtivada(contexto: widget.contexto!)) {
+      return;
+    }
     if (!await BiometricAuthService.suportado()) return;
     if (!mounted) return;
     final ativar = await showDialog<bool>(
@@ -123,6 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     if (ativar == true) {
       await BiometricAuthService.ativar(
+        contexto: widget.contexto!,
         identificador: identificador,
         senha: senha,
       );

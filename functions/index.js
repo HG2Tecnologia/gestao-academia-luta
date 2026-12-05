@@ -18,6 +18,7 @@ exports.excluirMinhaConta = accountDeletionFunctions.excluirMinhaConta;
 const adminFunctions = require("./admin-functions");
 exports.adminResetPassword = adminFunctions.adminResetPassword;
 exports.checkContatoCompartilhado = adminFunctions.checkContatoCompartilhado;
+exports.telefoneEmOutraAcademia = adminFunctions.telefoneEmOutraAcademia;
 exports.atualizarTelefoneAcessoAluno = adminFunctions.atualizarTelefoneAcessoAluno;
 exports.requestPasswordReset = adminFunctions.requestPasswordReset;
 

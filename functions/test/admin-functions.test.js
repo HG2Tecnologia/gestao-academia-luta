@@ -920,3 +920,46 @@ test("troca de telefone: número novo já é de outra conta -> conflito; vincula
   await signOut(auth);
   await signInWithEmailAndPassword(auth, "5521970002222@sensei.app", "SenhaDoResponsavel1");
 });
+
+test("telefoneEmOutraAcademia: detecta telefone de aluno já cadastrado em academia diferente", async () => {
+  await environment.withSecurityRulesDisabled((ctx) => seed(ctx));
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    const fs = ctx.firestore();
+    await fs.doc("academias/academy-a/usuarios/aluno-a").update({
+      telefone: "(19) 99999-9999",
+      telefone_digits: "19999999999",
+    });
+    // Mesmo telefone reaproveitado numa SEGUNDA academia — cenário real:
+    // número de teste compartilhado entre academias diferentes.
+    await fs.doc("academias/academy-b").set({ nome: "Academia B" });
+    await fs.doc("academias/academy-b/usuarios/aluno-b").set({
+      nome: "Aluno B",
+      perfil: 3,
+      ativo: true,
+      telefone: "(19) 99999-9999",
+      telefone_digits: "19999999999",
+    });
+  });
+
+  const auth = getAuth(app);
+  await createUserWithEmailAndPassword(auth, "admin-tel-outra@sensei.app", "SenhaFixtureAdmin1");
+  const adminUid = auth.currentUser.uid;
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(`usuariosFirebase/${adminUid}`).set({
+      schemaVersion: 2,
+      profile_refs: [
+        { key: "academy-a|funcionarios|admin-a", academiaId: "academy-a", colecao: "funcionarios", usuarioId: "admin-a", perfil_nome: "Admin", nome: "Admin A" },
+      ],
+    });
+  });
+
+  const chamar = httpsCallable(getFunctions(app), "telefoneEmOutraAcademia");
+
+  // Telefone só dentro da própria academia: não bloqueia.
+  const semConflito = await chamar({ academiaId: "academy-a", telefone: "(31) 98888-0000" });
+  assert.equal(semConflito.data.emOutraAcademia, false);
+
+  // Telefone que também existe na academy-b: bloqueia.
+  const comConflito = await chamar({ academiaId: "academy-a", telefone: "(19) 99999-9999" });
+  assert.equal(comConflito.data.emOutraAcademia, true);
+});

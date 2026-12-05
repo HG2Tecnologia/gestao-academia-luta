@@ -129,6 +129,22 @@ export class AcessoService {
     return (data as { conflito?: boolean }).conflito === true;
   }
 
+  /**
+   * Telefone já pertence a um cadastro de OUTRA academia — diferente de
+   * `perfilComMesmoTelefone` (mesma academia, oferece vincular perfis), aqui
+   * o objetivo é bloquear: um telefone não pode representar alunos de
+   * academias diferentes (ver incidente: número de teste reaproveitado
+   * criou cadastro "fantasma" numa academia que não era a do dono do
+   * telefone).
+   */
+  async telefoneEmOutraAcademia(telefone: string): Promise<boolean> {
+    const digitos = telefone.replace(/\D/g, '');
+    if (!digitos) return false;
+    const chamar = httpsCallable(functions, 'telefoneEmOutraAcademia');
+    const { data } = await chamar({ academiaId: this.academiaId, telefone });
+    return (data as { emOutraAcademia?: boolean }).emOutraAcademia === true;
+  }
+
   /** Cadastro de outra coleção que já usa este telefone (professor que também é aluno e vice-versa). */
   async perfilComMesmoTelefone(
     colecao: ColecaoPerfil,

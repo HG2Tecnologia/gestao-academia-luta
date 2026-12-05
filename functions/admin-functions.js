@@ -561,6 +561,47 @@ exports.checkContatoCompartilhado = onCall(IDENTITY_FUNCTION_OPTIONS, async (req
   return { conflito, contas: outros.length };
 });
 
+/**
+ * Verificação PRÉVIA, usada antes de cadastrar aluno/funcionário: diz se o
+ * telefone informado já pertence a um cadastro de OUTRA academia. Diferente
+ * de `checkContatoCompartilhado` (que detecta o mesmo contato dentro da
+ * própria academia pra oferecer vincular perfis), aqui o objetivo é
+ * BLOQUEAR — telefones não podem representar alunos/funcionários de
+ * academias diferentes (ver incidente: telefone de teste reaproveitado
+ * criou cadastro "fantasma" numa academia que não era a do dono do
+ * telefone). Não devolve nome nem identificação da outra academia — só o
+ * suficiente pra academia saber que precisa orientar a pessoa a remover o
+ * cadastro antigo antes de prosseguir.
+ */
+exports.telefoneEmOutraAcademia = onCall(IDENTITY_FUNCTION_OPTIONS, async (request) => {
+  if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
+    throw new HttpsError("unauthenticated", "É necessário autenticar para esta verificação.");
+  }
+
+  const academiaId = String(request.data?.academiaId ?? "").trim();
+  if (!academiaId) {
+    throw new HttpsError("invalid-argument", "Informe a academia.");
+  }
+  const authority = await loadCallerAuthority(request.auth.uid, academiaId);
+  if (!authority) {
+    throw new HttpsError("permission-denied", "Você não tem permissão para esta ação nesta academia.");
+  }
+
+  const telefone = String(request.data?.telefone ?? "").trim();
+  if (!telefone) return { emOutraAcademia: false };
+
+  let profiles;
+  try {
+    ({ profiles } = await findProfiles(telefone));
+  } catch (error) {
+    if (error.code === "invalid-argument") return { emOutraAcademia: false };
+    throw error;
+  }
+
+  const emOutra = profiles.some((profile) => profile.academiaId !== academiaId);
+  return { emOutraAcademia: emOutra };
+});
+
 exports.completeMandatoryPasswordChange = onCall(IDENTITY_FUNCTION_OPTIONS, async (request) => {
   if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
     throw new HttpsError("unauthenticated", "Sessão inválida.");

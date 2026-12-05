@@ -76,7 +76,7 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
   void initState() {
     super.initState();
     _load();
-    BiometricAuthService.estaAtivada().then((v) {
+    BiometricAuthService.estaAtivada(contexto: 'academia').then((v) {
       if (mounted) setState(() => _biometriaAtivada = v);
     });
     BiometricAuthService.suportado().then((v) {
@@ -567,6 +567,7 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
                                     final ativou =
                                         await ativarBiometriaComSenhaAtual(
                                           context,
+                                          contexto: 'academia',
                                         );
                                     if (ativou && mounted) {
                                       setState(() => _biometriaAtivada = true);
@@ -606,7 +607,9 @@ class _AdminConfiguracoesScreenState extends State<AdminConfiguracoesScreen> {
                                     ),
                                   );
                                   if (confirmar == true) {
-                                    await BiometricAuthService.desativar();
+                                    await BiometricAuthService.desativar(
+                                      contexto: 'academia',
+                                    );
                                     if (mounted)
                                       setState(() => _biometriaAtivada = false);
                                   }

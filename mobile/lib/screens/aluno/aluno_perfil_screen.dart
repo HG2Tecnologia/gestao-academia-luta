@@ -59,7 +59,7 @@ class _AlunoPerfilScreenState extends State<AlunoPerfilScreen> {
     alunoTabNotifier.addListener(_onTabChanged);
     perfilTrocadoNotifier.addListener(_load);
     _load();
-    BiometricAuthService.estaAtivada().then((v) {
+    BiometricAuthService.estaAtivada(contexto: 'aluno').then((v) {
       if (mounted) setState(() => _biometriaAtivada = v);
     });
     BiometricAuthService.suportado().then((v) {
@@ -68,7 +68,10 @@ class _AlunoPerfilScreenState extends State<AlunoPerfilScreen> {
   }
 
   Future<void> _ativarBiometria() async {
-    final ativou = await ativarBiometriaComSenhaAtual(context);
+    final ativou = await ativarBiometriaComSenhaAtual(
+      context,
+      contexto: 'aluno',
+    );
     if (ativou && mounted) {
       setState(() => _biometriaAtivada = true);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -98,7 +101,7 @@ class _AlunoPerfilScreenState extends State<AlunoPerfilScreen> {
       ),
     );
     if (confirmar == true) {
-      await BiometricAuthService.desativar();
+      await BiometricAuthService.desativar(contexto: 'aluno');
       if (mounted) setState(() => _biometriaAtivada = false);
     }
   }

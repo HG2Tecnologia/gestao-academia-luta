@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../core/theme/context_ext.dart';
+import '../core/auth_storage.dart';
 import '../core/biometric_auth_service.dart';
 import '../core/password_policy.dart';
 import '../core/password_requirements_checklist.dart';
@@ -58,9 +59,16 @@ class _AlterarSenhaScreenState extends State<AlterarSenhaScreen> {
       await user.updatePassword(_novaCtrl.text);
 
       // Senha salva pro login biométrico ficaria desatualizada (e passaria
-      // a falhar em silêncio) se não for atualizada junto.
-      if (await BiometricAuthService.estaAtivada()) {
+      // a falhar em silêncio) se não for atualizada junto. O contexto
+      // ('aluno' ou 'academia') é o da sessão atual — cada um guarda sua
+      // própria credencial biométrica, isolada das outras.
+      final stored = await AuthStorage.getUser();
+      final contexto = BiometricAuthService.contextoFromPerfil(
+        stored?.perfil ?? '',
+      );
+      if (await BiometricAuthService.estaAtivada(contexto: contexto)) {
         await BiometricAuthService.ativar(
+          contexto: contexto,
           identificador: user.email!,
           senha: _novaCtrl.text,
         );
