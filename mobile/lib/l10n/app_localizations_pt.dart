@@ -691,6 +691,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get tsoErrUnexpected => 'Erro inesperado. Tente novamente.';
 
   @override
+  String get tsoLogout => 'Sair e entrar de novo';
+
+  @override
   String get fpTitle => 'Esqueci minha senha';
 
   @override

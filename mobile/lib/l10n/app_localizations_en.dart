@@ -686,6 +686,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tsoErrUnexpected => 'Unexpected error. Please try again.';
 
   @override
+  String get tsoLogout => 'Sign out and sign back in';
+
+  @override
   String get fpTitle => 'Forgot my password';
 
   @override

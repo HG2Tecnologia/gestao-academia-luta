@@ -207,6 +207,7 @@
     "placeholders": { "codigo": { "type": "String" } }
   },
   "tsoErrUnexpected": "Unexpected error. Please try again.",
+  "tsoLogout": "Sign out and sign back in",
 
   "fpTitle": "Forgot my password",
   "fpHeading": "Recover access",

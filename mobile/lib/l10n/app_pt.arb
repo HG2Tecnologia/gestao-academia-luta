@@ -276,6 +276,7 @@
     }
   },
   "tsoErrUnexpected": "Erro inesperado. Tente novamente.",
+  "tsoLogout": "Sair e entrar de novo",
 
   "fpTitle": "Esqueci minha senha",
   "fpHeading": "Recuperar acesso",

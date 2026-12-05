@@ -1298,6 +1298,12 @@ abstract class AppLocalizations {
   /// **'Erro inesperado. Tente novamente.'**
   String get tsoErrUnexpected;
 
+  /// No description provided for @tsoLogout.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sair e entrar de novo'**
+  String get tsoLogout;
+
   /// No description provided for @fpTitle.
   ///
   /// In pt, this message translates to:

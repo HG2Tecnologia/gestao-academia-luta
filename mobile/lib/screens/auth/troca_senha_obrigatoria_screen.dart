@@ -107,6 +107,15 @@ class _TrocaSenhaObrigatoriaScreenState
     }
   }
 
+  /// Escape hatch da tela: sem isso, qualquer erro aqui (ex.: sessão velha
+  /// demais exigindo login recente) deixava a pessoa travada, sem conseguir
+  /// nem sair e tentar de novo — bug real reportado em teste.
+  Future<void> _sair() async {
+    await FirebaseAuth.instance.signOut();
+    if (!mounted) return;
+    context.go('/boas-vindas');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -228,6 +237,11 @@ class _TrocaSenhaObrigatoriaScreenState
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: _salvando ? null : _sair,
+                      child: Text(l.tsoLogout),
                     ),
                   ],
                 ),
