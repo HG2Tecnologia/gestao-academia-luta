@@ -52,6 +52,8 @@ class _AlunoPerfilScreenState extends State<AlunoPerfilScreen> {
   bool _salvandoConsentimentoRosto = false;
   bool _biometriaAtivada = false;
   bool _biometriaSuportada = false;
+  String? _academiaNome;
+  String? _academiaLogoBase64;
 
   @override
   void initState() {
@@ -264,6 +266,8 @@ class _AlunoPerfilScreenState extends State<AlunoPerfilScreen> {
                 acadData?['reconhecimento_facial_ativo'] == true;
             _consentimentoRosto =
                 dados?['consentimento_reconhecimento_facial'] == true;
+            _academiaNome = acadData?['nome'] as String?;
+            _academiaLogoBase64 = acadData?['logoUrl'] as String?;
           });
         }
         Map<String, dynamic>? template;
@@ -1560,6 +1564,44 @@ class _AlunoPerfilScreenState extends State<AlunoPerfilScreen> {
                             ),
                           ),
                         ),
+                        if (_academiaNome != null &&
+                            _academiaNome!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_academiaLogoBase64 != null &&
+                                  _academiaLogoBase64!.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: Image.memory(
+                                      base64Decode(
+                                        _academiaLogoBase64!.split(',').last,
+                                      ),
+                                      width: 16,
+                                      height: 16,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                ),
+                              Flexible(
+                                child: Text(
+                                  _academiaNome!,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white.withOpacity(0.6),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 12),
                       ],
                     ),

@@ -2,6 +2,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'firebase_identity_service.dart';
 import 'theme/context_ext.dart';
 
@@ -155,6 +156,16 @@ Future<bool> _executarSenhaTemporaria(
       confirmarSobrescrita: escolha == ResolucaoConflitoSenha.gerarNova,
       apenasVincular: escolha == ResolucaoConflitoSenha.manterAtual,
     );
+  } on TelefoneEmOutraAcademiaException catch (e) {
+    navigator.pop(); // fecha o loading
+    if (!context.mounted) return false;
+    await avisarTelefoneEmOutraAcademia(
+      context,
+      academiaNome: e.academiaNome,
+      contatoEmail: e.contatoEmail,
+      contatoTelefone: e.contatoTelefone,
+    );
+    return false;
   } catch (e) {
     navigator.pop(); // fecha o loading
     // `'$e'` num FirebaseFunctionsException inclui o stack trace inteiro do
@@ -226,6 +237,93 @@ Future<ResolucaoConflitoSenha?> perguntarComoResolverConflitoSenha(
       ],
     ),
   );
+}
+
+/// Telefone/e-mail pertence a um cadastro de OUTRA academia — só explica e,
+/// se a outra academia deixou contato cadastrado, oferece abrir WhatsApp ou
+/// e-mail para avisar. Nunca oferece "vincular"/"sobrescrever" aqui.
+Future<void> avisarTelefoneEmOutraAcademia(
+  BuildContext context, {
+  String? academiaNome,
+  String? contatoEmail,
+  String? contatoTelefone,
+}) async {
+  final l = context.l10n;
+  final nome = (academiaNome != null && academiaNome.trim().isNotEmpty)
+      ? ' ($academiaNome)'
+      : '';
+  final mensagem =
+      'Esse telefone ou e-mail já está cadastrado em outra academia$nome. '
+      'É necessário inativar ou excluir esse cadastro lá antes de usá-lo aqui.';
+
+  final digitos = (contatoTelefone ?? '').replaceAll(RegExp(r'\D'), '');
+  final temWhatsapp = digitos.length >= 10 && digitos.length <= 13;
+  final temEmail = contatoEmail != null && contatoEmail.trim().isNotEmpty;
+
+  if (!temWhatsapp && !temEmail) {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: ctx.c.surfaceContainer,
+        title: Text(
+          'Telefone já está em outra academia',
+          style: TextStyle(color: ctx.c.onSurface),
+        ),
+        content: Text(
+          mensagem,
+          style: TextStyle(color: ctx.c.onSurfaceVariant, fontSize: 13.5, height: 1.4),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            style: FilledButton.styleFrom(backgroundColor: ctx.c.primary),
+            child: Text(l.commonUnderstood),
+          ),
+        ],
+      ),
+    );
+    return;
+  }
+
+  final contato = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: ctx.c.surfaceContainer,
+      title: Text(
+        'Telefone já está em outra academia',
+        style: TextStyle(color: ctx.c.onSurface),
+      ),
+      content: Text(
+        mensagem,
+        style: TextStyle(color: ctx.c.onSurfaceVariant, fontSize: 13.5, height: 1.4),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text(
+            l.commonCancel,
+            style: TextStyle(color: ctx.c.onSurfaceVariant),
+          ),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          style: FilledButton.styleFrom(backgroundColor: ctx.c.primary),
+          child: const Text('Entrar em contato'),
+        ),
+      ],
+    ),
+  );
+  if (contato != true) return;
+
+  if (temWhatsapp) {
+    final comDdi = digitos.startsWith('55') ? digitos : '55$digitos';
+    await launchUrl(
+      Uri.parse('https://wa.me/$comDdi'),
+      mode: LaunchMode.externalApplication,
+    );
+  } else if (temEmail) {
+    await launchUrl(Uri.parse('mailto:$contatoEmail'));
+  }
 }
 
 /// Mostra que o perfil passou a compartilhar a conta/senha já existente —

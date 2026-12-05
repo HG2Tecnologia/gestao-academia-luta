@@ -9,6 +9,22 @@ class SenhaJaDefinidaException implements Exception {
   final int contas;
 }
 
+/// Telefone/e-mail já pertence a um cadastro de OUTRA academia — nunca
+/// oferece "vincular"/"sobrescrever" nesse caso (diferente de
+/// [SenhaJaDefinidaException], que é sobre família dentro da mesma
+/// academia). Só bloqueia e, se a outra academia deixou contato cadastrado,
+/// oferece abrir WhatsApp ou e-mail para avisar.
+class TelefoneEmOutraAcademiaException implements Exception {
+  const TelefoneEmOutraAcademiaException({
+    this.academiaNome,
+    this.contatoEmail,
+    this.contatoTelefone,
+  });
+  final String? academiaNome;
+  final String? contatoEmail;
+  final String? contatoTelefone;
+}
+
 class AccessDiscovery {
   const AccessDiscovery({required this.profiles, required this.accountExists});
 
@@ -124,6 +140,15 @@ class FirebaseIdentityService {
           details['code'] == 'senha_ja_definida') {
         throw SenhaJaDefinidaException(
           (details['contas'] as num?)?.toInt() ?? 1,
+        );
+      }
+      if (e.code == 'failed-precondition' &&
+          details is Map &&
+          details['code'] == 'telefone_em_outra_academia') {
+        throw TelefoneEmOutraAcademiaException(
+          academiaNome: details['academiaNome'] as String?,
+          contatoEmail: details['contatoEmail'] as String?,
+          contatoTelefone: details['contatoTelefone'] as String?,
         );
       }
       rethrow;
