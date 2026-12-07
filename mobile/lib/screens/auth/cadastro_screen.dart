@@ -298,7 +298,7 @@ class _CadastroScreenState extends State<CadastroScreen> {
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) return 'Obrigatório';
                     if (!RegExp(
-                      r'^[\w\.\+\-]+@[\w\-]+\.[a-zA-Z]{2,}$',
+                      r'^[\w\.\+\-]+@[\w\-]+(\.[\w\-]+)*\.[a-zA-Z]{2,}$',
                     ).hasMatch(v.trim()))
                       return 'E-mail inválido';
                     return null;

@@ -22,7 +22,7 @@ class _EsqueciSenhaScreenState extends State<EsqueciSenhaScreen> {
   bool _enviado = false;
   String? _erro;
 
-  static final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+\.[a-zA-Z]{2,}$');
+  static final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+(\.[\w\-]+)*\.[a-zA-Z]{2,}$');
 
   bool get _ehAluno => widget.contexto == 'aluno';
 

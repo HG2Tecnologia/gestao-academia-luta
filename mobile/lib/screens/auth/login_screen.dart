@@ -44,7 +44,8 @@ class _LoginScreenState extends State<LoginScreen> {
   int _loadingMsgIdx = 0;
   Timer? _loadingTimer;
 
-  static final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+\.[a-zA-Z]{2,}$');
+  static final _emailRegex =
+      RegExp(r'^[\w\.\+\-]+@[\w\-]+(\.[\w\-]+)*\.[a-zA-Z]{2,}$');
 
   bool get _isAcademia => widget.contexto == 'academia';
 

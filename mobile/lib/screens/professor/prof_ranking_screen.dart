@@ -30,6 +30,7 @@ class _ProfRankingScreenState extends State<ProfRankingScreen>
   bool _erroCustom = false;
 
   bool _isAdmin = false;
+  bool _podeLancarPontos = true;
   String? _academiaId;
 
   @override
@@ -47,6 +48,9 @@ class _ProfRankingScreenState extends State<ProfRankingScreen>
     if (mounted) {
       setState(() {
         _isAdmin = user?.perfil == 'Admin' || user?.perfil == 'Dono';
+        _podeLancarPontos =
+            _isAdmin ||
+            (user?.temPermissao('acao_lancar_pontos_ranking') ?? false);
         _academiaId = user?.academiaId;
       });
     }
@@ -87,7 +91,10 @@ class _ProfRankingScreenState extends State<ProfRankingScreen>
       });
     try {
       final list = await firestoreService.getRankingsCustom(_academiaId!);
-      if (mounted) setState(() => _rankings = list);
+      final visiveis = list
+          .where((r) => r['visivelParaProfessor'] != false)
+          .toList();
+      if (mounted) setState(() => _rankings = visiveis);
     } catch (_) {
       if (mounted) setState(() => _erroCustom = true);
     } finally {
@@ -270,8 +277,10 @@ class _ProfRankingScreenState extends State<ProfRankingScreen>
           ranking: _rankings[i],
           academiaId: _academiaId ?? '',
           onPontuar:
-              _rankings[i]['incluirPontosManuais'] == true ||
-                  _rankings[i]['incluir_pontos_manuais'] == true
+              (_rankings[i]['incluirPontosManuais'] == true ||
+                  _rankings[i]['incluir_pontos_manuais'] == true) &&
+                  _rankings[i]['professorPodeLancar'] != false &&
+                  _podeLancarPontos
               ? () async {
                   await _abrirLancarPontos(_rankings[i]);
                   _loadCustomRankings();
@@ -301,8 +310,12 @@ class _ProfRankingScreenState extends State<ProfRankingScreen>
   void _abrirLeaderboard(Map<String, dynamic> ranking) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            _LeaderboardScreen(ranking: ranking, academiaId: _academiaId ?? ''),
+        builder: (_) => _LeaderboardScreen(
+          ranking: ranking,
+          academiaId: _academiaId ?? '',
+          podeLancarPontos:
+              ranking['professorPodeLancar'] != false && _podeLancarPontos,
+        ),
       ),
     );
   }
@@ -577,7 +590,12 @@ class _RankingCard extends StatelessWidget {
 class _LeaderboardScreen extends StatefulWidget {
   final Map<String, dynamic> ranking;
   final String academiaId;
-  const _LeaderboardScreen({required this.ranking, required this.academiaId});
+  final bool podeLancarPontos;
+  const _LeaderboardScreen({
+    required this.ranking,
+    required this.academiaId,
+    this.podeLancarPontos = true,
+  });
 
   @override
   State<_LeaderboardScreen> createState() => _LeaderboardScreenState();
@@ -631,7 +649,7 @@ class _LeaderboardScreenState extends State<_LeaderboardScreen> {
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
-          if (incManuais)
+          if (incManuais && widget.podeLancarPontos)
             IconButton(
               icon: const Icon(Icons.add_circle_outline_rounded),
               tooltip: _l.rkAddPoints,
@@ -648,6 +666,9 @@ class _LeaderboardScreenState extends State<_LeaderboardScreen> {
                   builder: (_) => _LancarPontosSheet(
                     rankingId: widget.ranking['id'] as String,
                     academiaId: widget.academiaId,
+                    modelos:
+                        (widget.ranking['modelosPontuacao'] as List?) ??
+                        const [],
                   ),
                 );
                 _load();
@@ -784,7 +805,12 @@ class _LeaderboardScreenState extends State<_LeaderboardScreen> {
 class _LancarPontosSheet extends StatefulWidget {
   final String rankingId;
   final String academiaId;
-  const _LancarPontosSheet({required this.rankingId, required this.academiaId});
+  final List<dynamic> modelos;
+  const _LancarPontosSheet({
+    required this.rankingId,
+    required this.academiaId,
+    this.modelos = const [],
+  });
 
   @override
   State<_LancarPontosSheet> createState() => _LancarPontosSheetState();
@@ -830,15 +856,21 @@ class _LancarPontosSheetState extends State<_LancarPontosSheet> {
     if (!_formKey.currentState!.validate() || _alunoId == null) return;
     setState(() => _saving = true);
     try {
-      await firestoreService.addLancamentoPonto(widget.academiaId, {
-        'aluno_id': _alunoId,
-        'ranking_id': widget.rankingId,
-        'pontos': int.tryParse(_pontosCtrl.text) ?? 1,
-        'descricao': _descCtrl.text.trim().isEmpty
-            ? null
-            : _descCtrl.text.trim(),
-        'academia_id': widget.academiaId,
-      });
+      final aluno = _alunos.firstWhere(
+        (a) => a['id']?.toString() == _alunoId,
+        orElse: () => {},
+      );
+      final user = await AuthStorage.getUser();
+      await firestoreService.lancarPontoRanking(
+        widget.academiaId,
+        rankingId: widget.rankingId,
+        alunoId: _alunoId!,
+        nomeAluno: aluno['nome']?.toString() ?? '',
+        pontos: int.tryParse(_pontosCtrl.text) ?? 1,
+        descricao: _descCtrl.text.trim(),
+        registradoPor: user?.id ?? '',
+        nomeRegistradoPor: user?.nome ?? '',
+      );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
@@ -934,6 +966,25 @@ class _LancarPontosSheetState extends State<_LancarPontosSheet> {
                     validator: (v) => v == null ? _l.fiSelectStudent : null,
                   ),
             const SizedBox(height: 14),
+
+            if (widget.modelos.isNotEmpty) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: widget.modelos.map((m) {
+                  final nome = (m as Map)['nome']?.toString() ?? '';
+                  final pontos = (m['pontos'] as num?)?.toInt() ?? 0;
+                  return ActionChip(
+                    label: Text('$nome (+$pontos)'),
+                    onPressed: () => setState(() {
+                      _pontosCtrl.text = pontos.toString();
+                      _descCtrl.text = nome;
+                    }),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+            ],
 
             Text(
               _l.sdPoints,

@@ -87,9 +87,23 @@ class _AlunoRankingScreenState extends State<AlunoRankingScreen>
       });
     try {
       final list = await firestoreService.getRankingsCustom(_academiaId!);
-      final visiveis = list
-          .where((r) => r['visivelParaAluno'] == true && r['ativo'] == true)
-          .toList();
+      final minhasMatriculas = _meuId == null
+          ? <Map<String, dynamic>>[]
+          : await firestoreService.getMatriculas(
+              _academiaId!,
+              alunoId: _meuId,
+              ativasOnly: true,
+            );
+      final minhasTurmas = minhasMatriculas
+          .map((m) => m['turma_id']?.toString())
+          .whereType<String>()
+          .toSet();
+      final visiveis = list.where((r) {
+        if (r['visivelParaAluno'] != true || r['ativo'] != true) return false;
+        final turmasAlvo = (r['turmasAlvo'] as List?) ?? const [];
+        if (turmasAlvo.isEmpty) return true;
+        return turmasAlvo.any((t) => minhasTurmas.contains(t.toString()));
+      }).toList();
       if (mounted) {
         setState(() => _customRankings = visiveis);
         if (visiveis.isNotEmpty) _selecionarCustom(visiveis.first);
@@ -109,11 +123,32 @@ class _AlunoRankingScreenState extends State<AlunoRankingScreen>
       _itemsCustom = [];
     });
     try {
-      final items = await firestoreService.getLancamentosPonto(
+      final lancamentos = await firestoreService.getLancamentosPonto(
         _academiaId!,
         r['id'] as String,
       );
-      if (mounted) setState(() => _itemsCustom = items);
+
+      // Agrupa por aluno_id e soma os pontos — mesmo critério usado no
+      // leaderboard do admin (ranking_detalhe_screen.dart), senão cada
+      // lançamento aparece como uma linha separada em vez do total do aluno.
+      final Map<String, Map<String, dynamic>> grouped = {};
+      for (final l in lancamentos) {
+        final alunoId = l['aluno_id']?.toString() ?? '';
+        if (alunoId.isEmpty) continue;
+        final nomeAluno = l['nome_aluno']?.toString() ?? '';
+        final pts = (l['pontos'] as num?)?.toInt() ?? 0;
+        final atual = grouped.putIfAbsent(
+          alunoId,
+          () => {'aluno_id': alunoId, 'nomeAluno': nomeAluno, 'pontos': 0},
+        );
+        atual['pontos'] = (atual['pontos'] as int) + pts;
+      }
+      final sorted = grouped.values.toList()
+        ..sort(
+          (a, b) => (b['pontos'] as int).compareTo(a['pontos'] as int),
+        );
+
+      if (mounted) setState(() => _itemsCustom = sorted);
     } catch (_) {
     } finally {
       if (mounted) setState(() => _loadingCustomLb = false);

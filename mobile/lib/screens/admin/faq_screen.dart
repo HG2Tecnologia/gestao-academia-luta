@@ -18,6 +18,7 @@ const _iconesFaq = <String, IconData>{
   'noticias': Icons.newspaper_rounded,
   'relatorios': Icons.fact_check_rounded,
   'configuracoes': Icons.settings_rounded,
+  'ranking': Icons.leaderboard_rounded,
 };
 
 IconData _resolverIcone(String? chave) =>

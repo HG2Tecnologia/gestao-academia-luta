@@ -10,6 +10,7 @@ const kPermissoesDefault = {
     'acao_dar_presenca': true,
     'acao_graduar': true,
     'acao_editar_aluno_basico': false,
+    'acao_lancar_pontos_ranking': true,
     'acesso_turmas_todas': false,
     'tela_relatorio_presencas': false,
     'acesso_redefinir_senha': false,
@@ -25,6 +26,7 @@ const kPermissoesDefault = {
     'acao_dar_presenca': true,
     'acao_graduar': true,
     'acao_editar_aluno_basico': false,
+    'acao_lancar_pontos_ranking': true,
     'acesso_turmas_todas': false,
     'acesso_redefinir_senha': false,
     'tela_relatorio_presencas': false,
@@ -48,6 +50,10 @@ const kPermissoesInfo = <String, (String, String)>{
   'acao_editar_aluno_basico': (
     'Editar dados do aluno',
     'Alterar nome e telefone do aluno',
+  ),
+  'acao_lancar_pontos_ranking': (
+    'Lançar pontos de ranking',
+    'Adicionar pontos manuais nos rankings em que a academia permitir',
   ),
   'acesso_turmas_todas': (
     'Ver todas as turmas',

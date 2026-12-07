@@ -173,10 +173,15 @@ service cloud.firestore {
       allow read: if pertenceAcademia(academiaId);
       // O próprio aluno só altera campos não privilegiados depois que a
       // Function já confirmou seu vínculo.
+      // `xp_total`/`xp_mensal` entraram na lista porque o Ranking Geral
+      // (por XP) agora pode ser creditado automaticamente a cada check-in —
+      // incluindo self-checkin do próprio aluno via QR, que grava esse
+      // incremento com a própria sessão dele (ver `_integrarPresencaComRanking`
+      // em firestore_service.dart).
       allow update: if isAdminOuSecretaria(academiaId) ||
         (isAuth() &&
          resource.data.get('firebaseUid', resource.data.get('firebase_uid', '')) == request.auth.uid &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fotoBase64', 'atualizado_em', 'faixaPrincipalModalidadeId', 'onboarding_estado']));
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fotoBase64', 'atualizado_em', 'faixaPrincipalModalidadeId', 'onboarding_estado', 'xp_total', 'xp_mensal']));
       allow delete: if isAdminOuSecretaria(academiaId);
     }
 
@@ -227,6 +232,31 @@ service cloud.firestore {
       allow read: if pertenceAcademia(academiaId);
       allow update: if pertenceAcademia(academiaId);
       allow create, delete: if isAdminOuSecretaria(academiaId);
+    }
+
+    // Rankings personalizados: só Admin/Secretaria cria, edita e apaga.
+    // Antes caía no match genérico "resto", que também deixava qualquer
+    // Professor escrever livremente — sem regra própria aqui.
+    match /academias/{academiaId}/rankings_custom/{doc} {
+      allow read: if pertenceAcademia(academiaId);
+      allow write: if isAdminOuSecretaria(academiaId);
+    }
+
+    // Lançamentos de pontos: Admin/Secretaria sempre pode. Professor só pode
+    // CRIAR (nunca editar/apagar um lançamento já feito) e só quando o
+    // ranking referenciado em `ranking_id` tiver `professorPodeLancar ==
+    // true` — essa flag é decidida pelo Admin na criação de cada ranking.
+    // Lançamento automático (`tipo == 'presenca'`, gerado pelo app ao
+    // gravar o check-in) pode vir de qualquer membro da academia, incluindo
+    // o próprio aluno fazendo self-checkin via QR — mesmo nível de confiança
+    // que já existe hoje pra criar a própria presença (`presencas` acima).
+    match /academias/{academiaId}/lancamentos_ponto/{doc} {
+      allow read: if pertenceAcademia(academiaId);
+      allow create: if isAdminOuSecretaria(academiaId) ||
+        (isProfessor(academiaId) &&
+         get(/databases/$(database)/documents/academias/$(academiaId)/rankings_custom/$(request.resource.data.ranking_id)).data.professorPodeLancar == true) ||
+        (pertenceAcademia(academiaId) && request.resource.data.tipo == 'presenca');
+      allow update, delete: if isAdminOuSecretaria(academiaId);
     }
 
     // Respostas de pesquisa: qualquer membro pode criar (self-submit)
@@ -331,7 +361,7 @@ service cloud.firestore {
     // `logs_auditoria`, já que regras sobrepostas combinam com OR.
     match /academias/{academiaId}/{colecao}/{doc} {
       allow read: if colecao != '_atribuicao' && colecao != 'logs_auditoria' && pertenceAcademia(academiaId);
-      allow write: if !(colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao', 'logs_auditoria']) &&
+      allow write: if !(colecao in ['usuarios', 'funcionarios', 'turmas', '_atribuicao', 'logs_auditoria', 'rankings_custom', 'lancamentos_ponto']) &&
         (isAdminOuSecretaria(academiaId) || isProfessor(academiaId));
     }
 

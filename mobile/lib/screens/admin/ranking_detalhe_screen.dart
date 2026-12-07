@@ -1,4 +1,9 @@
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/auth_storage.dart';
 import '../../core/theme/context_ext.dart';
 import '../../l10n/app_localizations.dart';
@@ -28,6 +33,8 @@ class _AdminRankingDetalheScreenState extends State<AdminRankingDetalheScreen>
   Map<String, dynamic>? _ranking;
   List<Map<String, dynamic>> _items = [];
   bool _loadingLeaderboard = true;
+  final GlobalKey _podioKey = GlobalKey();
+  bool _compartilhando = false;
 
   List<Map<String, dynamic>> _lancamentos = [];
   bool _loadingLancamentos = true;
@@ -161,6 +168,7 @@ class _AdminRankingDetalheScreenState extends State<AdminRankingDetalheScreen>
         rankingId: widget.rankingId,
         academiaId: _academiaId!,
         onSalvo: _loadAll,
+        modelos: (_ranking?['modelosPontuacao'] as List?) ?? const [],
       ),
     );
   }
@@ -217,6 +225,34 @@ class _AdminRankingDetalheScreenState extends State<AdminRankingDetalheScreen>
     } catch (_) {}
   }
 
+  /// Captura o widget `_PodioShareCard` (fora da tela, só pra renderizar)
+  /// como PNG e abre a folha de compartilhamento nativa — não há precedente
+  /// de "widget vira imagem" no projeto, todo compartilhamento existente é
+  /// PDF/Excel montado programaticamente (ver relatorio_financeiro_export.dart).
+  Future<void> _compartilharPodio() async {
+    if (_compartilhando) return;
+    setState(() => _compartilhando = true);
+    try {
+      final boundary =
+          _podioKey.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null) return;
+      final dir = await getTemporaryDirectory();
+      final file = File(
+        '${dir.path}/ranking_${DateTime.now().millisecondsSinceEpoch}.png',
+      );
+      await file.writeAsBytes(bytes.buffer.asUint8List());
+      final nome = _ranking?['nome']?.toString() ?? 'Ranking';
+      await Share.shareXFiles([XFile(file.path)], text: nome);
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _compartilhando = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final nome = _ranking?['nome'] ?? 'Ranking';
@@ -228,6 +264,17 @@ class _AdminRankingDetalheScreenState extends State<AdminRankingDetalheScreen>
         elevation: 0,
         title: Text(nome, style: const TextStyle(fontWeight: FontWeight.w700)),
         actions: [
+          IconButton(
+            icon: _compartilhando
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.share_outlined),
+            onPressed: _items.isEmpty ? null : _compartilharPodio,
+            tooltip: 'Compartilhar',
+          ),
           IconButton(
             icon: const Icon(Icons.edit_outlined),
             onPressed: _editarRanking,
@@ -255,9 +302,25 @@ class _AdminRankingDetalheScreenState extends State<AdminRankingDetalheScreen>
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [_buildLeaderboard(), _buildLancamentos()],
+      body: Stack(
+        children: [
+          TabBarView(
+            controller: _tabs,
+            children: [_buildLeaderboard(), _buildLancamentos()],
+          ),
+          // Fora da área visível: existe só pra ser capturado como imagem.
+          Positioned(
+            left: -9999,
+            top: 0,
+            child: RepaintBoundary(
+              key: _podioKey,
+              child: _PodioShareCard(
+                nome: nome.toString(),
+                top3: _items.take(3).toList(),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -527,11 +590,13 @@ class _LancarPontosSheet extends StatefulWidget {
   final String rankingId;
   final String academiaId;
   final VoidCallback onSalvo;
+  final List<dynamic> modelos;
 
   const _LancarPontosSheet({
     required this.rankingId,
     required this.academiaId,
     required this.onSalvo,
+    this.modelos = const [],
   });
 
   @override
@@ -590,17 +655,16 @@ class _LancarPontosSheetState extends State<_LancarPontosSheet> {
       final nomeAluno = aluno['nome']?.toString() ?? '';
       final user = await AuthStorage.getUser();
 
-      await firestoreService.addLancamentoPonto(widget.academiaId, {
-        'ranking_id': widget.rankingId,
-        'aluno_id': _alunoId,
-        'nome_aluno': nomeAluno,
-        'pontos': int.tryParse(_pontos.text) ?? 0,
-        'descricao': _descricao.text.trim(),
-        'tipo': 'manual',
-        'registrado_por': user?.id ?? '',
-        'nome_registrado_por': user?.nome ?? '',
-        'data': DateTime.now().toUtc().toIso8601String(),
-      });
+      await firestoreService.lancarPontoRanking(
+        widget.academiaId,
+        rankingId: widget.rankingId,
+        alunoId: _alunoId!,
+        nomeAluno: nomeAluno,
+        pontos: int.tryParse(_pontos.text) ?? 0,
+        descricao: _descricao.text.trim(),
+        registradoPor: user?.id ?? '',
+        nomeRegistradoPor: user?.nome ?? '',
+      );
       widget.onSalvo();
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
@@ -679,6 +743,25 @@ class _LancarPontosSheetState extends State<_LancarPontosSheet> {
                 ),
               ),
               const SizedBox(height: 10),
+
+              if (widget.modelos.isNotEmpty) ...[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: widget.modelos.map((m) {
+                    final nome = (m as Map)['nome']?.toString() ?? '';
+                    final pontos = (m['pontos'] as num?)?.toInt() ?? 0;
+                    return ActionChip(
+                      label: Text('$nome (+$pontos)'),
+                      onPressed: () => setState(() {
+                        _pontos.text = pontos.toString();
+                        _descricao.text = nome;
+                      }),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 10),
+              ],
 
               TextFormField(
                 controller: _pontos,
@@ -778,4 +861,95 @@ class _LancarPontosSheetState extends State<_LancarPontosSheet> {
       borderSide: BorderSide(color: context.sem.danger),
     ),
   );
+}
+
+/// Card do pódio pra compartilhar (WhatsApp/Instagram) — renderizado fora da
+/// tela e capturado como imagem, nunca mostrado diretamente ao usuário.
+class _PodioShareCard extends StatelessWidget {
+  final String nome;
+  final List<Map<String, dynamic>> top3;
+
+  const _PodioShareCard({required this.nome, required this.top3});
+
+  String _medalha(int pos) => switch (pos) {
+    1 => '🥇',
+    2 => '🥈',
+    3 => '🥉',
+    _ => '#$pos',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        width: 360,
+        padding: const EdgeInsets.all(28),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF111111), Color(0xFF1C1C1E)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'SENSEI MANAGER',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xFFC9A020),
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              nome,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 24),
+            for (var i = 0; i < top3.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Text(
+                      _medalha(i + 1),
+                      style: const TextStyle(fontSize: 26),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        top3[i]['nomeAluno']?.toString() ?? '—',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${top3[i]['totalPontos'] ?? 0} pts',
+                      style: const TextStyle(
+                        color: Color(0xFFC9A020),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

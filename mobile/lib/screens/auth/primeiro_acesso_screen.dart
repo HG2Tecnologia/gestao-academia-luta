@@ -74,7 +74,7 @@ class _PrimeiroAcessoScreenState extends State<PrimeiroAcessoScreen> {
   List<Map<String, dynamic>> _todosUsuarios = [];
   Map<String, dynamic>? _usuarioSelecionado;
 
-  static final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+\.[a-zA-Z]{2,}$');
+  static final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+(\.[\w\-]+)*\.[a-zA-Z]{2,}$');
   bool get _isEmail => _buscaCtrl.text.contains('@');
 
   @override

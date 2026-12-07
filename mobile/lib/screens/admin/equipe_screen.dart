@@ -9,7 +9,7 @@ import '../../core/permissoes.dart';
 import '../../core/phone_normalizer.dart';
 import '../../core/senha_temporaria_modal.dart';
 
-final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+\.[a-zA-Z]{2,}$');
+final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+(\.[\w\-]+)*\.[a-zA-Z]{2,}$');
 
 class AdminEquipeScreen extends StatefulWidget {
   const AdminEquipeScreen({super.key});

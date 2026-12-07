@@ -21,6 +21,8 @@ class _AdminRankingsScreenState extends State<AdminRankingsScreen> {
   List<Map<String, dynamic>> _rankings = [];
   bool _loading = true;
   String? _academiaId;
+  bool _rankingGeralPresencaAtivo = false;
+  int _rankingGeralPontosPorPresenca = 1;
 
   @override
   void initState() {
@@ -34,12 +36,107 @@ class _AdminRankingsScreenState extends State<AdminRankingsScreen> {
       final user = await AuthStorage.getUser();
       _academiaId = user?.academiaId ?? '';
       if (_academiaId!.isEmpty) return;
-      final dados = await firestoreService.getRankingsCustom(_academiaId!);
-      setState(() => _rankings = dados.cast<Map<String, dynamic>>());
+      final (dados, academia) = await (
+        firestoreService.getRankingsCustom(_academiaId!),
+        firestoreService.getAcademia(_academiaId!),
+      ).wait;
+      setState(() {
+        _rankings = dados.cast<Map<String, dynamic>>();
+        _rankingGeralPresencaAtivo =
+            academia?['rankingGeralPresencaAtivo'] == true;
+        _rankingGeralPontosPorPresenca =
+            (academia?['rankingGeralPontosPorPresenca'] as num?)?.toInt() ??
+            1;
+      });
     } catch (_) {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _abrirConfigRankingGeral() async {
+    if (_academiaId == null) return;
+    final ativoCtrl = ValueNotifier<bool>(_rankingGeralPresencaAtivo);
+    final pontosCtrl = TextEditingController(
+      text: _rankingGeralPontosPorPresenca.toString(),
+    );
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.c.surfaceContainer,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          20 + MediaQuery.of(ctx).viewInsets.bottom,
+        ),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ativoCtrl,
+          builder: (ctx, ativo, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Ranking Geral',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Hoje o Ranking Geral (por XP) só pontua quando o aluno '
+                'responde pesquisas de satisfação com recompensa de XP. '
+                'Ative abaixo pra também pontuar automaticamente a cada '
+                'presença registrada, em qualquer turma.',
+                style: TextStyle(color: Colors.white60, fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Pontuar por presença',
+                  style: TextStyle(color: Colors.white),
+                ),
+                value: ativo,
+                onChanged: (v) => ativoCtrl.value = v,
+              ),
+              if (ativo) ...[
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: pontosCtrl,
+                  keyboardType: TextInputType.number,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'Pontos por presença',
+                    labelStyle: TextStyle(color: Colors.white60),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: () async {
+                  await firestoreService.updateAcademia(_academiaId!, {
+                    'rankingGeralPresencaAtivo': ativoCtrl.value,
+                    'rankingGeralPontosPorPresenca':
+                        int.tryParse(pontosCtrl.text) ?? 1,
+                  });
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                  _load();
+                },
+                child: const Text('Salvar'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _novoRanking() async {
@@ -71,6 +168,11 @@ class _AdminRankingsScreenState extends State<AdminRankingsScreen> {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: _abrirConfigRankingGeral,
+            tooltip: 'Configurar Ranking Geral',
+          ),
           IconButton(
             icon: const Icon(Icons.add_rounded),
             onPressed: _novoRanking,
@@ -115,18 +217,14 @@ class _AdminRankingsScreenState extends State<AdminRankingsScreen> {
     if (_academiaId == null) return;
     final ativo = r['ativo'] as bool? ?? true;
     try {
-      if (ativo) {
-        await firestoreService.deleteRankingCustom(
-          _academiaId!,
-          r['id'].toString(),
-        );
-      } else {
-        await firestoreService.updateRankingCustom(
-          _academiaId!,
-          r['id'].toString(),
-          {...r, 'ativo': true},
-        );
-      }
+      // Antes isto fazia um hard delete ao "desativar" — reativar depois
+      // tentava um update num doc que não existia mais e falhava em
+      // silêncio. Agora é sempre um soft toggle, igual ao padrão de turmas.
+      await firestoreService.updateRankingCustom(
+        _academiaId!,
+        r['id'].toString(),
+        {'ativo': !ativo},
+      );
       _load();
     } catch (e) {
       if (mounted) {
@@ -384,8 +482,17 @@ class _CriarRankingSheetState extends State<CriarRankingSheet> {
   bool _incPresencas = true;
   bool _incManuais = true;
   bool _visivel = false;
+  bool _visivelProfessor = true;
+  bool _professorPodeLancar = true;
   bool _salvando = false;
   String? _erro;
+
+  // Modelos de pontuação pré-definidos (ex: "Aula" 2pts vinculado à presença,
+  // "Competição" 5pts lançado manualmente). No máximo 1 pode estar vinculado
+  // à presença — é o único ponto de integração automática com check-in.
+  List<Map<String, dynamic>> _modelos = [];
+  List<Map<String, dynamic>> _turmas = [];
+  Set<String> _turmasAlvo = {};
 
   DateTime? _dataInicio;
   DateTime? _dataFim;
@@ -403,6 +510,14 @@ class _CriarRankingSheetState extends State<CriarRankingSheet> {
       _pesoPresencas.text = (r['pesoPresencas'] ?? 1).toString();
       _pesoManuais.text = (r['pesoManuais'] ?? 1).toString();
       _visivel = r['visivelParaAluno'] ?? false;
+      _visivelProfessor = r['visivelParaProfessor'] ?? true;
+      _professorPodeLancar = r['professorPodeLancar'] ?? true;
+      _modelos = ((r['modelosPontuacao'] as List?) ?? const [])
+          .map((m) => Map<String, dynamic>.from(m as Map))
+          .toList();
+      _turmasAlvo = ((r['turmasAlvo'] as List?) ?? const [])
+          .map((t) => t.toString())
+          .toSet();
       if (r['dataInicio'] != null)
         _dataInicio = DateTime.tryParse(r['dataInicio']);
       if (r['dataFim'] != null) _dataFim = DateTime.tryParse(r['dataFim']);
@@ -413,6 +528,45 @@ class _CriarRankingSheetState extends State<CriarRankingSheet> {
   Future<void> _loadUser() async {
     final user = await AuthStorage.getUser();
     _academiaId = user?.academiaId ?? '';
+    if (_academiaId!.isNotEmpty) {
+      try {
+        final turmas = await firestoreService.getTurmas(_academiaId!);
+        if (mounted) {
+          setState(
+            () => _turmas = turmas
+                .where((t) => t['ativo'] != false)
+                .cast<Map<String, dynamic>>()
+                .toList(),
+          );
+        }
+      } catch (_) {}
+    }
+  }
+
+  void _adicionarModelo() {
+    setState(
+      () => _modelos = [
+        ..._modelos,
+        {'nome': '', 'pontos': 1, 'vinculadoPresenca': false},
+      ],
+    );
+  }
+
+  void _removerModelo(int i) {
+    setState(() => _modelos = [..._modelos]..removeAt(i));
+  }
+
+  void _marcarVinculoPresenca(int i, bool v) {
+    setState(() {
+      _modelos = [
+        for (var j = 0; j < _modelos.length; j++)
+          {
+            ..._modelos[j],
+            // Só 1 modelo pode estar vinculado à presença por vez.
+            'vinculadoPresenca': j == i ? v : false,
+          },
+      ];
+    });
   }
 
   @override
@@ -445,13 +599,19 @@ class _CriarRankingSheetState extends State<CriarRankingSheet> {
         'pesoPresencas': int.tryParse(_pesoPresencas.text) ?? 1,
         'pesoManuais': int.tryParse(_pesoManuais.text) ?? 1,
         'visivelParaAluno': _visivel,
+        'visivelParaProfessor': _visivelProfessor,
+        'professorPodeLancar': _professorPodeLancar,
+        'modelosPontuacao': _modelos
+            .where((m) => (m['nome'] as String?)?.trim().isNotEmpty == true)
+            .toList(),
+        'turmasAlvo': _turmasAlvo.toList(),
         'dataInicio': _dataInicio != null
             ? DateFormat('yyyy-MM-dd').format(_dataInicio!)
             : null,
         'dataFim': _dataFim != null
             ? DateFormat('yyyy-MM-dd').format(_dataFim!)
             : null,
-        if (widget.ranking != null) 'ativo': widget.ranking!['ativo'],
+        'ativo': widget.ranking != null ? widget.ranking!['ativo'] : true,
       };
 
       if (widget.ranking == null) {
@@ -578,6 +738,107 @@ class _CriarRankingSheetState extends State<CriarRankingSheet> {
                       ),
                       const SizedBox(height: 22),
 
+                      const Text(
+                        'MODELOS DE PONTUAÇÃO',
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Atalhos de pontuação fixa (ex: "Competição" = 5 '
+                        'pontos). No lançamento manual eles aparecem como '
+                        'opção rápida — sempre dá pra lançar um valor livre '
+                        'também. No máximo 1 modelo pode ser vinculado à '
+                        'presença, pra pontuar automaticamente a cada '
+                        'check-in.',
+                        style: TextStyle(
+                          color: context.c.onSurfaceVariant.withOpacity(0.7),
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      for (var i = 0; i < _modelos.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _ModeloRow(
+                            nome: _modelos[i]['nome'] as String? ?? '',
+                            pontos: (_modelos[i]['pontos'] as num?)?.toInt() ?? 1,
+                            vinculadoPresenca:
+                                _modelos[i]['vinculadoPresenca'] == true,
+                            onNomeChanged: (v) => setState(
+                              () => _modelos[i] = {..._modelos[i], 'nome': v},
+                            ),
+                            onPontosChanged: (v) => setState(
+                              () => _modelos[i] = {
+                                ..._modelos[i],
+                                'pontos': int.tryParse(v) ?? 0,
+                              },
+                            ),
+                            onVinculoChanged: (v) =>
+                                _marcarVinculoPresenca(i, v),
+                            onRemover: () => _removerModelo(i),
+                          ),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: _adicionarModelo,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Adicionar modelo'),
+                      ),
+                      const SizedBox(height: 22),
+
+                      const Text(
+                        'TURMAS ALVO',
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Nenhuma turma marcada = vale para a academia '
+                        'inteira.',
+                        style: TextStyle(
+                          color: context.c.onSurfaceVariant.withOpacity(0.7),
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (_turmas.isEmpty)
+                        Text(
+                          'Nenhuma turma cadastrada ainda.',
+                          style: TextStyle(
+                            color: context.c.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: _turmas.map((t) {
+                            final id = t['id'].toString();
+                            final sel = _turmasAlvo.contains(id);
+                            return FilterChip(
+                              label: Text(t['nome']?.toString() ?? ''),
+                              selected: sel,
+                              onSelected: (v) => setState(() {
+                                if (v) {
+                                  _turmasAlvo.add(id);
+                                } else {
+                                  _turmasAlvo.remove(id);
+                                }
+                              }),
+                            );
+                          }).toList(),
+                        ),
+                      const SizedBox(height: 22),
+
                       Text(
                         _l.rkVisibility,
                         style: TextStyle(
@@ -596,6 +857,22 @@ class _CriarRankingSheetState extends State<CriarRankingSheet> {
                             _l.rkVisibleHint,
                             _visivel,
                             (v) => setState(() => _visivel = v),
+                          ),
+                          Divider(height: 1, color: context.c.outline),
+                          _toggleRow(
+                            Icons.visibility_rounded,
+                            'Visível para professores',
+                            'Aparece na aba Rankings do professor',
+                            _visivelProfessor,
+                            (v) => setState(() => _visivelProfessor = v),
+                          ),
+                          Divider(height: 1, color: context.c.outline),
+                          _toggleRow(
+                            Icons.edit_rounded,
+                            'Professor pode lançar pontos',
+                            'Se desligado, o professor só visualiza',
+                            _professorPodeLancar,
+                            (v) => setState(() => _professorPodeLancar = v),
                           ),
                         ],
                       ),
@@ -915,6 +1192,92 @@ class _CriarRankingSheetState extends State<CriarRankingSheet> {
 
 /// Card agrupador dos switches do formulário de ranking — mesmo padrão
 /// visual usado em Configurações (_GroupCard).
+class _ModeloRow extends StatelessWidget {
+  const _ModeloRow({
+    required this.nome,
+    required this.pontos,
+    required this.vinculadoPresenca,
+    required this.onNomeChanged,
+    required this.onPontosChanged,
+    required this.onVinculoChanged,
+    required this.onRemover,
+  });
+
+  final String nome;
+  final int pontos;
+  final bool vinculadoPresenca;
+  final ValueChanged<String> onNomeChanged;
+  final ValueChanged<String> onPontosChanged;
+  final ValueChanged<bool> onVinculoChanged;
+  final VoidCallback onRemover;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: context.c.surfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.c.outline),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextFormField(
+                  initialValue: nome,
+                  onChanged: onNomeChanged,
+                  style: TextStyle(color: context.c.onSurface, fontSize: 13),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    hintText: 'Nome (ex: Competição)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextFormField(
+                  initialValue: pontos.toString(),
+                  onChanged: onPontosChanged,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.c.onSurface, fontSize: 13),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    hintText: 'Pts',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: Icon(Icons.close, color: context.c.onSurfaceVariant, size: 18),
+                onPressed: onRemover,
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Checkbox(
+                value: vinculadoPresenca,
+                onChanged: (v) => onVinculoChanged(v ?? false),
+              ),
+              const Expanded(
+                child: Text(
+                  'Vincular à presença da turma (pontua automaticamente)',
+                  style: TextStyle(fontSize: 11, color: Colors.white60),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ToggleCard extends StatelessWidget {
   const _ToggleCard({required this.children});
   final List<Widget> children;

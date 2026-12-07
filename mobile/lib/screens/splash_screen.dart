@@ -10,6 +10,8 @@ import '../core/paywall_modal.dart';
 import '../core/plan_service.dart';
 import '../core/profile_session_service.dart';
 import '../core/push_service.dart';
+import '../core/trial_reminder_modal.dart';
+import '../core/trial_reminder_service.dart';
 import '../core/version_check_service.dart';
 
 const _letters = ['S', 'E', 'N', 'S', 'E', 'I'];
@@ -207,6 +209,17 @@ class _SplashScreenState extends State<SplashScreen>
       final bloqueado = await AcessoService.instance.bloqueado();
       if (gestor && mounted && !bloqueado && PlanService.instance.showAds) {
         await mostrarPaywall(context);
+      } else if (gestor &&
+          mounted &&
+          !bloqueado &&
+          PlanService.instance.isInTrial) {
+        final academiaId = user?.academiaId;
+        if (academiaId != null &&
+            await TrialReminderService.deveMostrar(academiaId) &&
+            mounted) {
+          await mostrarLembreteTrial(context);
+          if (mounted) await TrialReminderService.marcarMostrado(academiaId);
+        }
       }
     }
     if (!mounted) return;

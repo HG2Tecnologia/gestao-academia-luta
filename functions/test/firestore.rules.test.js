@@ -700,3 +700,94 @@ test("Aluno marca o próprio progresso do onboarding no doc de usuarios", async 
     }),
   );
 });
+
+test("Professor sem professorPodeLancar é bloqueado ao lançar ponto de ranking", async () => {
+  const uid = "prof-ranking-sem-permissao";
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const firestore = context.firestore();
+    await firestore.doc(`usuariosFirebase/${uid}`).set({
+      schemaVersion: 2,
+      academiaId: "academy-fixture",
+      perfil: "Professor",
+      academy_ids: ["academy-fixture"],
+      roles_by_academy: { "academy-fixture": ["Professor"] },
+    });
+    await firestore.doc("academias/academy-fixture/rankings_custom/rk-fechado").set({
+      nome: "Ranking fechado",
+      ativo: true,
+      professorPodeLancar: false,
+    });
+  });
+  const db = environment.authenticatedContext(uid).firestore();
+
+  await assertFails(
+    db.collection("academias/academy-fixture/lancamentos_ponto").add({
+      ranking_id: "rk-fechado",
+      aluno_id: "aluno-x",
+      pontos: 5,
+      tipo: "manual",
+    }),
+  );
+});
+
+test("Professor com professorPodeLancar lança ponto de ranking normalmente", async () => {
+  const uid = "prof-ranking-com-permissao";
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const firestore = context.firestore();
+    await firestore.doc(`usuariosFirebase/${uid}`).set({
+      schemaVersion: 2,
+      academiaId: "academy-fixture",
+      perfil: "Professor",
+      academy_ids: ["academy-fixture"],
+      roles_by_academy: { "academy-fixture": ["Professor"] },
+    });
+    await firestore.doc("academias/academy-fixture/rankings_custom/rk-aberto").set({
+      nome: "Ranking aberto",
+      ativo: true,
+      professorPodeLancar: true,
+    });
+  });
+  const db = environment.authenticatedContext(uid).firestore();
+
+  await assertSucceeds(
+    db.collection("academias/academy-fixture/lancamentos_ponto").add({
+      ranking_id: "rk-aberto",
+      aluno_id: "aluno-x",
+      pontos: 5,
+      tipo: "manual",
+    }),
+  );
+});
+
+test("Aluno não escreve em rankings_custom nem lançamentos manuais, só lê", async () => {
+  const uid = "aluno-ranking-leitor";
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const firestore = context.firestore();
+    await firestore.doc(`usuariosFirebase/${uid}`).set({
+      schemaVersion: 2,
+      academiaId: "academy-fixture",
+      perfil: "Aluno",
+      academy_ids: ["academy-fixture"],
+      roles_by_academy: { "academy-fixture": ["Aluno"] },
+    });
+    await firestore.doc("academias/academy-fixture/rankings_custom/rk-aluno").set({
+      nome: "Ranking aluno",
+      ativo: true,
+      visivelParaAluno: true,
+    });
+  });
+  const db = environment.authenticatedContext(uid).firestore();
+
+  await assertSucceeds(db.doc("academias/academy-fixture/rankings_custom/rk-aluno").get());
+  await assertFails(
+    db.doc("academias/academy-fixture/rankings_custom/rk-aluno").update({ ativo: false }),
+  );
+  await assertFails(
+    db.collection("academias/academy-fixture/lancamentos_ponto").add({
+      ranking_id: "rk-aluno",
+      aluno_id: uid,
+      pontos: 100,
+      tipo: "manual",
+    }),
+  );
+});

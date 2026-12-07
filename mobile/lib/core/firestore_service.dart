@@ -1225,7 +1225,77 @@ class FirestoreService {
       'id': ref.id,
       'criado_em': FieldValue.serverTimestamp(),
     });
+    await _integrarPresencaComRanking(academiaId, alunoId, turmaId);
     return ref.id;
+  }
+
+  /// Credita XP do Ranking Geral (se a academia tiver ativado) e lança
+  /// pontos automáticos em qualquer Ranking Personalizado com um modelo de
+  /// pontuação vinculado à presença — best-effort: um erro aqui nunca deve
+  /// impedir o check-in, que já foi gravado com sucesso antes desta chamada.
+  Future<void> _integrarPresencaComRanking(
+    String academiaId,
+    String alunoId,
+    String turmaId,
+  ) async {
+    try {
+      final academiaDoc = await _db
+          .collection('academias')
+          .doc(academiaId)
+          .get();
+      final academia = academiaDoc.data() ?? {};
+      final rankingGeralAtivo = academia['rankingGeralPresencaAtivo'] == true;
+      final pontosGeral =
+          (academia['rankingGeralPontosPorPresenca'] as num?)?.toInt() ?? 0;
+
+      final rankings = await getRankingsCustom(academiaId);
+      final rankingsComVinculo = rankings.where((r) {
+        if (r['ativo'] == false) return false;
+        final modelos = (r['modelosPontuacao'] as List?) ?? const [];
+        final temVinculo = modelos.any(
+          (m) => m is Map && m['vinculadoPresenca'] == true,
+        );
+        if (!temVinculo) return false;
+        final turmasAlvo = (r['turmasAlvo'] as List?) ?? const [];
+        return turmasAlvo.isEmpty || turmasAlvo.contains(turmaId);
+      }).toList();
+
+      if (!rankingGeralAtivo && rankingsComVinculo.isEmpty) return;
+
+      String nomeAluno = '';
+      if (rankingsComVinculo.isNotEmpty) {
+        final aluno = await getUsuario(academiaId, alunoId);
+        nomeAluno = aluno?['nome']?.toString() ?? '';
+      }
+
+      if (rankingGeralAtivo && pontosGeral > 0) {
+        await adicionarXp(academiaId, alunoId, pontosGeral);
+      }
+
+      for (final ranking in rankingsComVinculo) {
+        final modelos = (ranking['modelosPontuacao'] as List?) ?? const [];
+        final modelo = modelos.cast<Map?>().firstWhere(
+          (m) => m?['vinculadoPresenca'] == true,
+          orElse: () => null,
+        );
+        if (modelo == null) continue;
+        final pontos = (modelo['pontos'] as num?)?.toInt() ?? 0;
+        if (pontos <= 0) continue;
+        await lancarPontoRanking(
+          academiaId,
+          rankingId: ranking['id'].toString(),
+          alunoId: alunoId,
+          nomeAluno: nomeAluno,
+          pontos: pontos,
+          descricao: modelo['nome']?.toString(),
+          tipo: 'presenca',
+          registradoPor: 'sistema',
+          nomeRegistradoPor: 'Sistema',
+        );
+      }
+    } catch (_) {
+      // Best-effort: presença já foi gravada, nunca falha o check-in por isso.
+    }
   }
 
   /// Retorna null quando o aluno pode fazer check-in.
@@ -2244,7 +2314,7 @@ class FirestoreService {
     String rankingId,
   ) async {
     final snap = await _col(academiaId, 'lancamentos_ponto')
-        .where('ranking_custom_id', isEqualTo: rankingId)
+        .where('ranking_id', isEqualTo: rankingId)
         .orderBy('data', descending: true)
         .get();
     return snap.docs.map(_convertDoc).toList();
@@ -2265,6 +2335,36 @@ class FirestoreService {
 
   Future<void> deleteLancamentoPonto(String academiaId, String id) =>
       _doc(academiaId, 'lancamentos_ponto', id).delete();
+
+  /// Ponto único de lançamento de pontos de ranking — usado pelo admin, pelo
+  /// professor e pelo lançamento automático via presença. Antes disso havia
+  /// 3 implementações cruas e inconsistentes (cada uma gravando um
+  /// subconjunto diferente de campos), o que quebrava a agregação por
+  /// `tipo` no leaderboard.
+  Future<String> lancarPontoRanking(
+    String academiaId, {
+    required String rankingId,
+    required String alunoId,
+    required String nomeAluno,
+    required int pontos,
+    String? descricao,
+    String tipo = 'manual',
+    String registradoPor = '',
+    String nomeRegistradoPor = '',
+  }) {
+    return addLancamentoPonto(academiaId, {
+      'ranking_id': rankingId,
+      'aluno_id': alunoId,
+      'nome_aluno': nomeAluno,
+      'pontos': pontos,
+      if (descricao != null && descricao.isNotEmpty) 'descricao': descricao,
+      'tipo': tipo,
+      'registrado_por': registradoPor,
+      'nome_registrado_por': nomeRegistradoPor,
+      'data': DateTime.now().toUtc().toIso8601String(),
+      'academia_id': academiaId,
+    });
+  }
 
   Future<List<Map<String, dynamic>>> getConquistasAluno(
     String academiaId,

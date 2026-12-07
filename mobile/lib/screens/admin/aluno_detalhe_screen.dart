@@ -23,7 +23,7 @@ import '../../core/phone_normalizer.dart';
 import '../../core/senha_temporaria_modal.dart';
 import '../../core/widgets.dart';
 
-final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+\.[a-zA-Z]{2,}$');
+final _emailRegex = RegExp(r'^[\w\.\+\-]+@[\w\-]+(\.[\w\-]+)*\.[a-zA-Z]{2,}$');
 
 class AdminAlunoDetalheScreen extends StatefulWidget {
   final String alunoId;
@@ -5433,16 +5433,17 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                             if (pts == null || pts <= 0) return;
                             setModal(() => salvando = true);
                             try {
-                              await firestoreService
-                                  .addLancamentoPonto(_academiaId!, {
-                                    'ranking_id': rankingSel!['id'],
-                                    'aluno_id': widget.alunoId,
-                                    'pontos': pts,
-                                    if (descCtrl.text.trim().isNotEmpty)
-                                      'descricao': descCtrl.text.trim(),
-                                    'academia_id': _academiaId!,
-                                    'criado_por': _meId,
-                                  });
+                              await firestoreService.lancarPontoRanking(
+                                _academiaId!,
+                                rankingId: rankingSel!['id'].toString(),
+                                alunoId: widget.alunoId,
+                                nomeAluno: _aluno?['nome']?.toString() ?? '',
+                                pontos: pts,
+                                descricao: descCtrl.text.trim(),
+                                registradoPor: _meId ?? '',
+                                nomeRegistradoPor:
+                                    _callerUser?.nome ?? '',
+                              );
                               if (ctx.mounted) Navigator.of(ctx).pop();
                               if (mounted)
                                 ScaffoldMessenger.of(context).showSnackBar(
