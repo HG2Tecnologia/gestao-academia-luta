@@ -11,9 +11,10 @@ const funcoes = require("../index");
 
 const gatilhos = Object.keys(funcoes).filter((nome) => nome.startsWith("testar"));
 
-test("os três gatilhos manuais continuam exportados", () => {
+test("os quatro gatilhos manuais continuam exportados", () => {
   assert.deepEqual(gatilhos.sort(), [
     "testarAlertasEngajamento",
+    "testarLembrarCobrancaManual",
     "testarReconciliacaoAssinaturas",
     "testarVencimentosContasAcademia",
   ]);
