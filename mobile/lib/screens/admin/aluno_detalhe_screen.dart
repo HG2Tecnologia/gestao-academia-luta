@@ -377,6 +377,7 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
               ...m,
               'planoNome': plano?['nome'] ?? '',
               'valorMensal': plano?['valor_mensal'],
+              'diaVencimentoPadraoPlano': plano?['dia_vencimento_padrao'],
             };
           })
           .toList();
@@ -2065,7 +2066,10 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                 'R\$ ${(m['valorMensal'] as num).toDouble().toStringAsFixed(2).replaceAll('.', ',')}',
               ),
             if (m['dia_vencimento'] != null)
-              _row(_l.sdDueDate, _l.sdEveryDayN(m['dia_vencimento'])),
+              _row(_l.sdDueDate, _l.sdEveryDayN(m['dia_vencimento']))
+            else if ((m['diaVencimentoPadraoPlano'] as num?)?.toInt()
+                case final diaPadrao?)
+              _row(_l.sdDueDate, _l.sdDueDayFromPlan(diaPadrao)),
             if (m != _planosModalidade.last) const Divider(height: 20),
           ],
       ]);
@@ -2136,7 +2140,11 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
           _l.sdMonthlyValue,
           'R\$ ${valorMensal.toStringAsFixed(2).replaceAll('.', ',')}',
         ),
-      if (diaVenc != null) _row(_l.sdDueDate, _l.sdEveryDayN(diaVenc)),
+      if (diaVenc != null)
+        _row(_l.sdDueDate, _l.sdEveryDayN(diaVenc))
+      else if ((_plano?['dia_vencimento_padrao'] as num?)?.toInt()
+          case final diaPadrao?)
+        _row(_l.sdDueDate, _l.sdDueDayFromPlan(diaPadrao)),
     ]);
   }
 
@@ -4014,12 +4022,14 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
     TextInputType? keyboard,
     List<TextInputFormatter>? formatters,
     String? errorText,
+    bool enabled = true,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: TextField(
       controller: ctrl,
       keyboardType: keyboard,
       inputFormatters: formatters,
+      enabled: enabled,
       style: TextStyle(color: context.c.onSurface),
       decoration: InputDecoration(
         hintText: hint,
@@ -4090,6 +4100,10 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
     final diaVencCtrl = TextEditingController(
       text: a['diaVencimento']?.toString() ?? '',
     );
+    // `diaVencimento == null` com o plano atual tendo dia padrão: aluno já
+    // nasce "seguindo" o plano. Começa travado — só destrava se o admin
+    // explicitamente pedir uma data diferente para este aluno.
+    bool seguePlano = a['diaVencimento'] == null;
     final planoIdAntes = a['planoId']?.toString();
     String? planoIdSel = planoIdAntes;
     bool salvando = false;
@@ -4286,9 +4300,11 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                           ),
                         );
                         if (sel != null)
-                          setModal(
-                            () => planoIdSel = sel == '__none__' ? null : sel,
-                          );
+                          setModal(() {
+                            planoIdSel = sel == '__none__' ? null : sel;
+                            seguePlano = true;
+                            diaVencCtrl.clear();
+                          });
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -4344,22 +4360,45 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                           as num?)
                       ?.toInt()
                       case final diaPadrao?) ...[
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: ActionChip(
-                        label: Text(_l.sdUsePlanDueDayChip(diaPadrao)),
-                        onPressed: () => setModal(
-                          () => diaVencCtrl.text = diaPadrao.toString(),
+                    CheckboxListTile(
+                      value: !seguePlano,
+                      onChanged: (v) => setModal(() {
+                        seguePlano = !(v ?? false);
+                        diaVencCtrl.text = seguePlano
+                            ? ''
+                            : diaPadrao.toString();
+                      }),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(
+                        _l.sdEnableCustomDueDay,
+                        style: TextStyle(
+                          color: context.c.onSurface,
+                          fontSize: 14,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                  ],
-                  _editField(
-                    diaVencCtrl,
-                    _l.sdDueDayField,
-                    keyboard: TextInputType.number,
-                  ),
+                    if (seguePlano)
+                      _editField(
+                        TextEditingController(
+                          text: _l.sdFollowsPlanDueDay(diaPadrao),
+                        ),
+                        _l.sdDueDayField,
+                        enabled: false,
+                      )
+                    else
+                      _editField(
+                        diaVencCtrl,
+                        _l.sdDueDayField,
+                        keyboard: TextInputType.number,
+                      ),
+                  ] else
+                    _editField(
+                      diaVencCtrl,
+                      _l.sdDueDayField,
+                      keyboard: TextInputType.number,
+                    ),
                 ],
                 if (erro != null) ...[
                   const SizedBox(height: 4),
@@ -4506,6 +4545,18 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                                 RegExp(r'\D'),
                                 '',
                               );
+                              // Dia padrão do plano selecionado agora, usado
+                              // tanto pro payload quanto pra decidir se a
+                              // cobrança deve ser gerada logo abaixo.
+                              final diaPadraoSel = (planos.firstWhere(
+                                        (p) =>
+                                            p['id']?.toString() == planoIdSel,
+                                        orElse: () => const {},
+                                      )['dia_vencimento_padrao']
+                                      as num?)
+                                  ?.toInt();
+                              final espelhaPlano =
+                                  seguePlano && diaPadraoSel != null;
                               await firestoreService.updateAluno(
                                 _academiaId!,
                                 widget.alunoId,
@@ -4530,7 +4581,9 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                                       'contato_emergencia_telefone':
                                           emergTelCtrl.text.trim(),
                                     'plano_id': planoIdSel,
-                                    if (diaVencCtrl.text.trim().isNotEmpty)
+                                    if (espelhaPlano)
+                                      'dia_vencimento': null
+                                    else if (diaVencCtrl.text.trim().isNotEmpty)
                                       'dia_vencimento': int.tryParse(
                                         diaVencCtrl.text.trim(),
                                       ),
@@ -4548,9 +4601,9 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                               // para o mesmo aluno/mês) quando o gerador
                               // automático rodava depois e não reconhecia o
                               // documento criado por aqui.
-                              final diaVencInt = int.tryParse(
-                                diaVencCtrl.text.trim(),
-                              );
+                              final diaVencInt = espelhaPlano
+                                  ? diaPadraoSel
+                                  : int.tryParse(diaVencCtrl.text.trim());
                               // Gerar a cobrança e atualizar o login são
                               // chamadas independentes ao servidor: rodam
                               // juntas, cada uma com o próprio tratamento de

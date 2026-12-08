@@ -84,6 +84,20 @@ class _AlunoPlanosModalidadeScreenState
       ?.toString() ??
       id;
 
+  /// `dia_vencimento` nulo na matrícula = espelha o plano: resolve pelo
+  /// `dia_vencimento_padrao` do plano vinculado.
+  String? _diaVencimentoLabel(Map<String, dynamic> matricula) {
+    final diaVenc = matricula['dia_vencimento'];
+    if (diaVenc != null) return _l.sdEveryDayN(diaVenc);
+    final diaPadrao = (_planos
+            .firstWhere(
+              (p) => p['id'] == matricula['plano_id']?.toString(),
+              orElse: () => const {},
+            )['dia_vencimento_padrao'] as num?)
+        ?.toInt();
+    return diaPadrao == null ? null : _l.sdDueDayFromPlan(diaPadrao);
+  }
+
   Future<void> _abrirFormulario({Map<String, dynamic>? matricula}) async {
     final isEdit = matricula != null;
     String? modalidadeId = matricula?['modalidade_id']?.toString();
@@ -91,6 +105,11 @@ class _AlunoPlanosModalidadeScreenState
     final diaVencCtrl = TextEditingController(
       text: matricula?['dia_vencimento']?.toString() ?? '',
     );
+    // `dia_vencimento == null` com o plano atual tendo dia padrão: matrícula
+    // já nasce "seguindo" o plano. Começa travada — só destrava se o admin
+    // pedir explicitamente uma data diferente pra esse aluno nessa
+    // modalidade.
+    bool seguePlano = matricula?['dia_vencimento'] == null;
     String? erro;
     bool salvando = false;
 
@@ -170,7 +189,11 @@ class _AlunoPlanosModalidadeScreenState
                         child: Text(p['nome']?.toString() ?? ''),
                       ),
                   ],
-                  onChanged: (v) => setModal(() => planoId = v),
+                  onChanged: (v) => setModal(() {
+                    planoId = v;
+                    seguePlano = true;
+                    diaVencCtrl.clear();
+                  }),
                 ),
                 const SizedBox(height: 10),
                 if ((_planos.firstWhere(
@@ -180,24 +203,49 @@ class _AlunoPlanosModalidadeScreenState
                         as num?)
                     ?.toInt()
                     case final diaPadrao?) ...[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: ActionChip(
-                      label: Text(_l.sdUsePlanDueDayChip(diaPadrao)),
-                      onPressed: () => setModal(
-                        () => diaVencCtrl.text = diaPadrao.toString(),
-                      ),
+                  CheckboxListTile(
+                    value: !seguePlano,
+                    onChanged: (v) => setModal(() {
+                      seguePlano = !(v ?? false);
+                      diaVencCtrl.text = seguePlano
+                          ? ''
+                          : diaPadrao.toString();
+                    }),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(
+                      _l.sdEnableCustomDueDay,
+                      style: TextStyle(color: context.c.onSurface, fontSize: 14),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                ],
-                TextField(
-                  controller: diaVencCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: TextStyle(color: context.c.onSurface),
-                  decoration: _decoration(_l.apmDueDayField),
-                ),
+                  if (seguePlano)
+                    TextField(
+                      controller: TextEditingController(
+                        text: _l.sdFollowsPlanDueDay(diaPadrao),
+                      ),
+                      enabled: false,
+                      style: TextStyle(color: context.c.onSurface),
+                      decoration: _decoration(_l.apmDueDayField),
+                    )
+                  else
+                    TextField(
+                      controller: diaVencCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      style: TextStyle(color: context.c.onSurface),
+                      decoration: _decoration(_l.apmDueDayField),
+                    ),
+                ] else
+                  TextField(
+                    controller: diaVencCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: TextStyle(color: context.c.onSurface),
+                    decoration: _decoration(_l.apmDueDayField),
+                  ),
                 if (erro != null) ...[
                   const SizedBox(height: 10),
                   Text(
@@ -213,12 +261,25 @@ class _AlunoPlanosModalidadeScreenState
                     onPressed: salvando
                         ? null
                         : () async {
-                            final diaVenc = int.tryParse(diaVencCtrl.text.trim());
                             if (modalidadeId == null || planoId == null) {
                               setModal(() => erro = _l.apmSelectRequired);
                               return;
                             }
-                            if (diaVenc == null || diaVenc < 1 || diaVenc > 28) {
+                            final diaPadraoSel = (_planos.firstWhere(
+                                      (p) => p['id'] == planoId,
+                                      orElse: () => const {},
+                                    )['dia_vencimento_padrao']
+                                    as num?)
+                                ?.toInt();
+                            final espelhaPlano =
+                                seguePlano && diaPadraoSel != null;
+                            final diaVenc = int.tryParse(
+                              diaVencCtrl.text.trim(),
+                            );
+                            if (!espelhaPlano &&
+                                (diaVenc == null ||
+                                    diaVenc < 1 ||
+                                    diaVenc > 28)) {
                               setModal(() => erro = _l.apmInvalidDueDay);
                               return;
                             }
@@ -231,7 +292,7 @@ class _AlunoPlanosModalidadeScreenState
                                 'aluno_id': widget.alunoId,
                                 'modalidade_id': modalidadeId,
                                 'plano_id': planoId,
-                                'dia_vencimento': diaVenc,
+                                'dia_vencimento': espelhaPlano ? null : diaVenc,
                               };
                               if (isEdit) {
                                 await firestoreService.updatePlanoModalidade(
@@ -450,10 +511,11 @@ class _AlunoPlanosModalidadeScreenState
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            Text(
-                              _l.sdEveryDayN(m['dia_vencimento']),
-                              style: TextStyle(color: context.c.onSurfaceVariant, fontSize: 12),
-                            ),
+                            if (_diaVencimentoLabel(m) case final label?)
+                              Text(
+                                label,
+                                style: TextStyle(color: context.c.onSurfaceVariant, fontSize: 12),
+                              ),
                           ],
                         ),
                       ),

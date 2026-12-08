@@ -12,7 +12,7 @@ import '../core/tab_refresh.dart';
 import '../core/theme/context_ext.dart';
 import 'admin/configuracoes_screen.dart' show BotaoExcluirContaAcademia;
 
-const _whatsappSuporte = 'https://wa.me/5521991639889';
+const _whatsappSuporte = 'https://wa.me/5521974518288';
 
 /// Tela de quem passou do teste sem assinar. Equipe vê os planos; aluno só é
 /// avisado. Todos conseguem sair, trocar de perfil e excluir a conta.

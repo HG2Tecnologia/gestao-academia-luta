@@ -1085,9 +1085,12 @@ class FirestoreService {
             .limit(1)
             .get();
         if (existentes.docs.isNotEmpty) return;
-        final diaVencimento =
-            diaVencimentoPadrao ??
-            (DateTime.now().day > 28 ? 28 : DateTime.now().day);
+        // Plano com dia padrão: aluno nasce espelhando (null) — segue o
+        // plano automaticamente daqui pra frente. Só cai no fallback do dia
+        // corrente quando o plano não tem dia padrão configurado.
+        final diaVencimento = diaVencimentoPadrao == null
+            ? (DateTime.now().day > 28 ? 28 : DateTime.now().day)
+            : null;
         await addPlanoModalidade(academiaId, {
           'aluno_id': alunoId,
           'modalidade_id': modalidadeId,
@@ -1101,8 +1104,9 @@ class FirestoreService {
         if (planoAtual != null && planoAtual.isNotEmpty) return;
         await _doc(academiaId, 'usuarios', alunoId).update({
           'plano_id': planoPadraoId,
-          if (diaVencimentoPadrao != null)
-            'dia_vencimento': diaVencimentoPadrao,
+          // Espelha o plano (null) quando ele tem dia padrão; sem padrão,
+          // não mexe no dia_vencimento do aluno (comportamento anterior).
+          if (diaVencimentoPadrao != null) 'dia_vencimento': null,
           'atualizado_em': FieldValue.serverTimestamp(),
         });
       }
@@ -1128,17 +1132,20 @@ class FirestoreService {
     }
   }
 
-  /// Aplica um plano (e, se informado, um dia de vencimento) a TODOS os
-  /// alunos com matrícula ativa na turma — sempre sobrescreve `plano_id` e
-  /// `dia_vencimento`, diferente de [vincularPlanoPadraoDaTurma] (que só
-  /// preenche quem ainda não tem plano). Ação explícita, disparada só
-  /// quando o admin confirma a propagação em massa ao trocar o plano
+  /// Aplica um plano a TODOS os alunos com matrícula ativa na turma —
+  /// sempre sobrescreve `plano_id`, diferente de [vincularPlanoPadraoDaTurma]
+  /// (que só preenche quem ainda não tem plano). Ação explícita, disparada
+  /// só quando o admin confirma a propagação em massa ao trocar o plano
   /// padrão da turma.
+  ///
+  /// Nunca mexe em `dia_vencimento`: quem já espelha o plano (valor `null`)
+  /// continua espelhando — automaticamente o novo plano, sem escrita
+  /// nenhuma — e quem tem um override continua com o valor próprio. Ver
+  /// também `resolverDiaVencimento` em `functions/finance-functions.js`.
   Future<void> aplicarPlanoATurma(
     String academiaId, {
     required String turmaId,
     required String planoId,
-    int? diaVencimento,
   }) async {
     final matriculas = await getMatriculas(
       academiaId,
@@ -1185,7 +1192,6 @@ class FirestoreService {
         for (final alunoId in chunk) {
           final payload = {
             'plano_id': planoId,
-            if (diaVencimento != null) 'dia_vencimento': diaVencimento,
             'atualizado_em': FieldValue.serverTimestamp(),
           };
           final existenteId = existentesPorAluno[alunoId];
@@ -1201,6 +1207,7 @@ class FirestoreService {
               'id': ref.id,
               'aluno_id': alunoId,
               'modalidade_id': modalidadeId,
+              'dia_vencimento': null,
               'ativo': true,
               'criado_em': FieldValue.serverTimestamp(),
             });
@@ -1212,7 +1219,6 @@ class FirestoreService {
         for (final alunoId in chunk) {
           batch.update(_doc(academiaId, 'usuarios', alunoId), {
             'plano_id': planoId,
-            if (diaVencimento != null) 'dia_vencimento': diaVencimento,
             'atualizado_em': FieldValue.serverTimestamp(),
           });
         }
@@ -1862,6 +1868,25 @@ class FirestoreService {
   }
 
   // ─── FINANCEIRO ────────────────────────────────────────────────────────────
+
+  /// Usado só para decidir se mostra o aviso "vale a partir do próximo mês"
+  /// ao editar o dia de vencimento padrão de um plano — não bloqueia nem
+  /// desfaz nada, só informa. `plano_id` é gravado em `pagamentos` tanto no
+  /// modo legado quanto no por-modalidade (ver `functions/finance-functions.js`).
+  Future<bool> existeCobrancaDoMesAtualParaPlano(
+    String academiaId,
+    String planoId,
+  ) async {
+    final now = DateTime.now();
+    final mesRef =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
+    final snap = await _col(academiaId, 'pagamentos')
+        .where('plano_id', isEqualTo: planoId)
+        .where('mes_referencia', isEqualTo: mesRef)
+        .limit(1)
+        .get();
+    return snap.docs.isNotEmpty;
+  }
 
   Future<List<Map<String, dynamic>>> getPagamentos(
     String academiaId, {

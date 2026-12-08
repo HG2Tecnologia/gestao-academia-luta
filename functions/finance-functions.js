@@ -24,6 +24,19 @@ const IDENTITY_FUNCTION_OPTIONS = {
 const FINANCE_ROLES = new Set(["Admin", "Secretaria"]);
 const DEFAULT_DUE_DAY = 10;
 
+/**
+ * `dia_vencimento` nulo/ausente no aluno/matrícula significa "espelha o
+ * plano": resolve sempre pelo `dia_vencimento_padrao` atual do plano (nunca
+ * grava isso de volta) — é assim que uma edição no dia padrão do plano passa
+ * a valer para quem ainda não tem override, sem precisar reescrever nada.
+ * Um valor concreto é um override do aluno e tem prioridade sobre o plano.
+ */
+function resolverDiaVencimento(diaVencimentoAluno, plano) {
+  if (Number.isInteger(diaVencimentoAluno)) return diaVencimentoAluno;
+  if (Number.isInteger(plano?.dia_vencimento_padrao)) return plano.dia_vencimento_padrao;
+  return DEFAULT_DUE_DAY;
+}
+
 async function loadFinanceAuthority(callerUid, academiaId) {
   const accountSnap = await db.collection("usuariosFirebase").doc(callerUid).get();
   const account = accountSnap.data();
@@ -98,7 +111,7 @@ async function ensureChargesLegado(academiaId, period, alunosSnap) {
     if (!plano) continue;
 
     const alunoId = alunoDoc.id;
-    const diaVencimento = Number.isInteger(aluno.dia_vencimento) ? aluno.dia_vencimento : DEFAULT_DUE_DAY;
+    const diaVencimento = resolverDiaVencimento(aluno.dia_vencimento, plano);
     const valor = Number(plano.valor_mensal ?? 0);
     const chargeId = monthlyChargeDocumentId(alunoId, period);
 
@@ -154,9 +167,7 @@ async function ensureChargesPorModalidade(academiaId, period, alunosSnap) {
     const plano = planosPorId.get(planoId);
     if (!plano) continue;
 
-    const diaVencimento = Number.isInteger(matricula.dia_vencimento)
-      ? matricula.dia_vencimento
-      : DEFAULT_DUE_DAY;
+    const diaVencimento = resolverDiaVencimento(matricula.dia_vencimento, plano);
     const valor = Number(plano.valor_mensal ?? 0);
     const chargeId = modalityChargeDocumentId(alunoId, modalidadeId, period);
     const modalidadeNome = modalidadesPorId.get(modalidadeId)?.nome || "";

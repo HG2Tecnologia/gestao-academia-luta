@@ -3105,9 +3105,21 @@ class AppLocalizationsPt extends AppLocalizations {
       'Informe um dia de vencimento padrão entre 1 e 28, ou deixe vazio.';
 
   @override
-  String sdUsePlanDueDayChip(int dia) {
-    return 'Usar vencimento padrão do plano (dia $dia)';
+  String sdFollowsPlanDueDay(int dia) {
+    return 'Segue o vencimento do plano (dia $dia)';
   }
+
+  @override
+  String get sdEnableCustomDueDay => 'Usar uma data diferente do plano';
+
+  @override
+  String sdDueDayFromPlan(int dia) {
+    return 'dia $dia (do plano)';
+  }
+
+  @override
+  String get plnDueDayChangeWarning =>
+      'Alteração válida a partir do próximo mês — cobranças já geradas neste mês não são afetadas.';
 
   @override
   String get trmApplyPlanConfirmTitle =>
@@ -3115,7 +3127,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String trmApplyPlanConfirmBody(int count, String plano, int dia) {
-    return '$count aluno(s) matriculado(s) nesta turma vão passar a usar o plano \"$plano\" com vencimento todo dia $dia. Isso sobrescreve o plano e o vencimento atuais deles. Você ainda pode ajustar um aluno específico depois, na ficha dele.';
+    return '$count aluno(s) matriculado(s) nesta turma vão passar a usar o plano \"$plano\" (vencimento padrão: dia $dia). Quem já tem um vencimento próprio mantém esse valor; o restante passa a seguir o vencimento do plano automaticamente. Você ainda pode ajustar um aluno específico depois, na ficha dele.';
   }
 
   @override

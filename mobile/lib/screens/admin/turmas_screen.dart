@@ -1142,7 +1142,6 @@ class TurmaFormSheetState extends State<TurmaFormSheet> {
         widget.academiaId,
         turmaId: turmaId,
         planoId: planoId,
-        diaVencimento: diaPadrao,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

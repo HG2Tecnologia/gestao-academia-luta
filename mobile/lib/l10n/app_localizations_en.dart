@@ -3087,9 +3087,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter a default due day between 1 and 28, or leave it empty.';
 
   @override
-  String sdUsePlanDueDayChip(int dia) {
-    return 'Use plan\'s default due day (day $dia)';
+  String sdFollowsPlanDueDay(int dia) {
+    return 'Follows the plan\'s due day (day $dia)';
   }
+
+  @override
+  String get sdEnableCustomDueDay => 'Use a date different from the plan';
+
+  @override
+  String sdDueDayFromPlan(int dia) {
+    return 'day $dia (from plan)';
+  }
+
+  @override
+  String get plnDueDayChangeWarning =>
+      'Change applies starting next month — charges already generated this month are not affected.';
 
   @override
   String get trmApplyPlanConfirmTitle =>
@@ -3097,7 +3109,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String trmApplyPlanConfirmBody(int count, String plano, int dia) {
-    return '$count student(s) enrolled in this class will switch to the \"$plano\" plan, due on day $dia every month. This overwrites their current plan and due day. You can still adjust a specific student afterward, in their profile.';
+    return '$count student(s) enrolled in this class will switch to the \"$plano\" plan (default due day: $dia). Anyone with their own due day keeps it; everyone else will automatically follow the plan\'s due day. You can still adjust a specific student afterward, in their profile.';
   }
 
   @override

@@ -5456,11 +5456,29 @@ abstract class AppLocalizations {
   /// **'Informe um dia de vencimento padrão entre 1 e 28, ou deixe vazio.'**
   String get plnInvalidDueDayDefault;
 
-  /// No description provided for @sdUsePlanDueDayChip.
+  /// No description provided for @sdFollowsPlanDueDay.
   ///
   /// In pt, this message translates to:
-  /// **'Usar vencimento padrão do plano (dia {dia})'**
-  String sdUsePlanDueDayChip(int dia);
+  /// **'Segue o vencimento do plano (dia {dia})'**
+  String sdFollowsPlanDueDay(int dia);
+
+  /// No description provided for @sdEnableCustomDueDay.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar uma data diferente do plano'**
+  String get sdEnableCustomDueDay;
+
+  /// No description provided for @sdDueDayFromPlan.
+  ///
+  /// In pt, this message translates to:
+  /// **'dia {dia} (do plano)'**
+  String sdDueDayFromPlan(int dia);
+
+  /// No description provided for @plnDueDayChangeWarning.
+  ///
+  /// In pt, this message translates to:
+  /// **'Alteração válida a partir do próximo mês — cobranças já geradas neste mês não são afetadas.'**
+  String get plnDueDayChangeWarning;
 
   /// No description provided for @trmApplyPlanConfirmTitle.
   ///
@@ -5471,7 +5489,7 @@ abstract class AppLocalizations {
   /// No description provided for @trmApplyPlanConfirmBody.
   ///
   /// In pt, this message translates to:
-  /// **'{count} aluno(s) matriculado(s) nesta turma vão passar a usar o plano \"{plano}\" com vencimento todo dia {dia}. Isso sobrescreve o plano e o vencimento atuais deles. Você ainda pode ajustar um aluno específico depois, na ficha dele.'**
+  /// **'{count} aluno(s) matriculado(s) nesta turma vão passar a usar o plano \"{plano}\" (vencimento padrão: dia {dia}). Quem já tem um vencimento próprio mantém esse valor; o restante passa a seguir o vencimento do plano automaticamente. Você ainda pode ajustar um aluno específico depois, na ficha dele.'**
   String trmApplyPlanConfirmBody(int count, String plano, int dia);
 
   /// No description provided for @trmApplyPlanConfirmBtn.

@@ -269,6 +269,17 @@ class _AdminPlanosScreenState extends State<AdminPlanosScreen> {
                                     : null,
                                 'dia_vencimento_padrao': diaVencPadrao,
                               };
+                              // Dia padrão mudou numa edição: se já existem
+                              // cobranças deste mês vinculadas ao plano,
+                              // avisa (não bloqueia) que só vale a partir do
+                              // próximo mês — a geração de cobrança é
+                              // idempotente e nunca reescreve o que já foi
+                              // gerado.
+                              final diaPadraoAntes =
+                                  (plano?['dia_vencimento_padrao'] as num?)
+                                      ?.toInt();
+                              final avisarMudancaDeDia =
+                                  isEdit && diaPadraoAntes != diaVencPadrao;
                               if (isEdit) {
                                 await firestoreService.updatePlano(
                                   _academiaId!,
@@ -281,14 +292,27 @@ class _AdminPlanosScreenState extends State<AdminPlanosScreen> {
                                   data,
                                 );
                               }
+                              final mostrarAviso =
+                                  avisarMudancaDeDia &&
+                                  await firestoreService
+                                      .existeCobrancaDoMesAtualParaPlano(
+                                        _academiaId!,
+                                        plano['id'],
+                                      );
                               if (ctx.mounted) Navigator.of(ctx).pop();
                               if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      isEdit ? _l.plnUpdated : _l.plnCreated,
+                                      mostrarAviso
+                                          ? _l.plnDueDayChangeWarning
+                                          : (isEdit
+                                                ? _l.plnUpdated
+                                                : _l.plnCreated),
                                     ),
-                                    backgroundColor: context.sem.success,
+                                    backgroundColor: mostrarAviso
+                                        ? context.sem.warning
+                                        : context.sem.success,
                                     behavior: SnackBarBehavior.floating,
                                   ),
                                 );

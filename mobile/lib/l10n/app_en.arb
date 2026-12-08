@@ -1019,16 +1019,26 @@
   "plnWeeklyLimitField": "Weekly training-day limit (optional)",
   "plnDueDayDefaultField": "Default due day (1-28, optional)",
   "plnInvalidDueDayDefault": "Enter a default due day between 1 and 28, or leave it empty.",
-  "sdUsePlanDueDayChip": "Use plan's default due day (day {dia})",
-  "@sdUsePlanDueDayChip": {
+  "sdFollowsPlanDueDay": "Follows the plan's due day (day {dia})",
+  "@sdFollowsPlanDueDay": {
     "placeholders": {
       "dia": {
         "type": "int"
       }
     }
   },
+  "sdEnableCustomDueDay": "Use a date different from the plan",
+  "sdDueDayFromPlan": "day {dia} (from plan)",
+  "@sdDueDayFromPlan": {
+    "placeholders": {
+      "dia": {
+        "type": "int"
+      }
+    }
+  },
+  "plnDueDayChangeWarning": "Change applies starting next month — charges already generated this month are not affected.",
   "trmApplyPlanConfirmTitle": "Apply this plan to all students in the class?",
-  "trmApplyPlanConfirmBody": "{count} student(s) enrolled in this class will switch to the \"{plano}\" plan, due on day {dia} every month. This overwrites their current plan and due day. You can still adjust a specific student afterward, in their profile.",
+  "trmApplyPlanConfirmBody": "{count} student(s) enrolled in this class will switch to the \"{plano}\" plan (default due day: {dia}). Anyone with their own due day keeps it; everyone else will automatically follow the plan's due day. You can still adjust a specific student afterward, in their profile.",
   "@trmApplyPlanConfirmBody": {
     "placeholders": {
       "count": {

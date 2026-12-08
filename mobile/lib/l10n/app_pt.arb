@@ -1559,16 +1559,26 @@
   "plnWeeklyLimitField": "Limite de dias por semana (opcional)",
   "plnDueDayDefaultField": "Dia de vencimento padrão (1-28, opcional)",
   "plnInvalidDueDayDefault": "Informe um dia de vencimento padrão entre 1 e 28, ou deixe vazio.",
-  "sdUsePlanDueDayChip": "Usar vencimento padrão do plano (dia {dia})",
-  "@sdUsePlanDueDayChip": {
+  "sdFollowsPlanDueDay": "Segue o vencimento do plano (dia {dia})",
+  "@sdFollowsPlanDueDay": {
     "placeholders": {
       "dia": {
         "type": "int"
       }
     }
   },
+  "sdEnableCustomDueDay": "Usar uma data diferente do plano",
+  "sdDueDayFromPlan": "dia {dia} (do plano)",
+  "@sdDueDayFromPlan": {
+    "placeholders": {
+      "dia": {
+        "type": "int"
+      }
+    }
+  },
+  "plnDueDayChangeWarning": "Alteração válida a partir do próximo mês — cobranças já geradas neste mês não são afetadas.",
   "trmApplyPlanConfirmTitle": "Aplicar plano a todos os alunos da turma?",
-  "trmApplyPlanConfirmBody": "{count} aluno(s) matriculado(s) nesta turma vão passar a usar o plano \"{plano}\" com vencimento todo dia {dia}. Isso sobrescreve o plano e o vencimento atuais deles. Você ainda pode ajustar um aluno específico depois, na ficha dele.",
+  "trmApplyPlanConfirmBody": "{count} aluno(s) matriculado(s) nesta turma vão passar a usar o plano \"{plano}\" (vencimento padrão: dia {dia}). Quem já tem um vencimento próprio mantém esse valor; o restante passa a seguir o vencimento do plano automaticamente. Você ainda pode ajustar um aluno específico depois, na ficha dele.",
   "@trmApplyPlanConfirmBody": {
     "placeholders": {
       "count": {

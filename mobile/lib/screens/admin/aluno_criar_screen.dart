@@ -54,6 +54,10 @@ class _AdminAlunoCriarScreenState extends State<AdminAlunoCriarScreen> {
   DateTime? _dataNascimento;
   List<Map<String, dynamic>> _planos = [];
   String? _planoId;
+  // Sem override: o vencimento segue o dia padrão do plano selecionado
+  // (campo travado). Só vira um valor fixo quando o admin marca a caixa
+  // pra definir uma data diferente pra esse aluno.
+  bool _seguePlano = true;
   bool _acessoAppAtivo = true;
   bool _salvando = false;
   String? _erro;
@@ -253,7 +257,15 @@ class _AdminAlunoCriarScreenState extends State<AdminAlunoCriarScreen> {
         if (_emergenciaTel.text.trim().isNotEmpty)
           'contato_emergencia_telefone': _emergenciaTel.text.trim(),
         if (_planoId != null) 'plano_id': _planoId,
-        if (_diaVenc.text.trim().isNotEmpty)
+        if (_seguePlano &&
+            (_planos.firstWhere(
+                      (p) => p['id'] == _planoId,
+                      orElse: () => const {},
+                    )['dia_vencimento_padrao']
+                as num?) !=
+                null)
+          'dia_vencimento': null
+        else if (_diaVenc.text.trim().isNotEmpty)
           'dia_vencimento': int.tryParse(_diaVenc.text.trim()),
         if (!_acessoAppAtivo) 'acesso_app_bloqueado': true,
       });
@@ -638,17 +650,57 @@ class _AdminAlunoCriarScreenState extends State<AdminAlunoCriarScreen> {
                         ),
                       ),
                     ],
-                    onChanged: (v) => setState(() => _planoId = v),
+                    onChanged: (v) => setState(() {
+                      _planoId = v;
+                      _seguePlano = true;
+                      _diaVenc.clear();
+                    }),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
             ],
-            _field(
-              _diaVenc,
-              context.l10n.sdDueDayField,
-              keyboard: TextInputType.number,
-            ),
+            if ((_planos.firstWhere(
+                      (p) => p['id'] == _planoId,
+                      orElse: () => const {},
+                    )['dia_vencimento_padrao']
+                    as num?)
+                ?.toInt()
+                case final diaPadrao?) ...[
+              CheckboxListTile(
+                value: !_seguePlano,
+                onChanged: (v) => setState(() {
+                  _seguePlano = !(v ?? false);
+                  _diaVenc.text = _seguePlano ? '' : diaPadrao.toString();
+                }),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  context.l10n.sdEnableCustomDueDay,
+                  style: TextStyle(color: context.c.onSurface, fontSize: 14),
+                ),
+              ),
+              if (_seguePlano)
+                _field(
+                  TextEditingController(
+                    text: context.l10n.sdFollowsPlanDueDay(diaPadrao),
+                  ),
+                  context.l10n.sdDueDayField,
+                  enabled: false,
+                )
+              else
+                _field(
+                  _diaVenc,
+                  context.l10n.sdDueDayField,
+                  keyboard: TextInputType.number,
+                ),
+            ] else
+              _field(
+                _diaVenc,
+                context.l10n.sdDueDayField,
+                keyboard: TextInputType.number,
+              ),
             const SizedBox(height: 24),
             _section(context.l10n.sdAppAccessSection),
             Container(
@@ -844,12 +896,14 @@ class _AdminAlunoCriarScreenState extends State<AdminAlunoCriarScreen> {
     bool required = false,
     TextInputType? keyboard,
     List<TextInputFormatter>? formatters,
+    bool enabled = true,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: TextFormField(
       controller: ctrl,
       keyboardType: keyboard,
       inputFormatters: formatters,
+      enabled: enabled,
       style: TextStyle(color: context.c.onSurface),
       validator: required
           ? (v) => (v == null || v.trim().isEmpty)
