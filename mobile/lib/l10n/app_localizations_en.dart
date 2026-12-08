@@ -3080,6 +3080,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get plnWeeklyLimitField => 'Weekly training-day limit (optional)';
 
   @override
+  String get plnDueDayDefaultField => 'Default due day (1-28, optional)';
+
+  @override
+  String get plnInvalidDueDayDefault =>
+      'Enter a default due day between 1 and 28, or leave it empty.';
+
+  @override
+  String sdUsePlanDueDayChip(int dia) {
+    return 'Use plan\'s default due day (day $dia)';
+  }
+
+  @override
+  String get trmApplyPlanConfirmTitle =>
+      'Apply this plan to all students in the class?';
+
+  @override
+  String trmApplyPlanConfirmBody(int count, String plano, int dia) {
+    return '$count student(s) enrolled in this class will switch to the \"$plano\" plan, due on day $dia every month. This overwrites their current plan and due day. You can still adjust a specific student afterward, in their profile.';
+  }
+
+  @override
+  String get trmApplyPlanConfirmBtn => 'Apply to all';
+
+  @override
+  String get trmApplyPlanApplied =>
+      'Plan applied to all students in the class.';
+
+  @override
+  String get trmApplyPlanError =>
+      'The class was saved, but applying the plan to students failed. Edit the class again and try applying it once more.';
+
+  @override
   String get apmTitle => 'Plans by discipline';
 
   @override

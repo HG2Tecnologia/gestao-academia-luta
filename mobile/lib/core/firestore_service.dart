@@ -1068,6 +1068,10 @@ class FirestoreService {
       if (planoPadraoId == null || planoPadraoId.isEmpty) return;
       final modalidadeId = turma?['modalidadeId']?.toString();
 
+      final plano = await getPlano(academiaId, planoPadraoId);
+      final diaVencimentoPadrao = (plano?['dia_vencimento_padrao'] as num?)
+          ?.toInt();
+
       final academia = await getAcademia(academiaId);
       final porModalidade =
           academia?['cobranca_por_modalidade_ativa'] as bool? ?? false;
@@ -1081,9 +1085,9 @@ class FirestoreService {
             .limit(1)
             .get();
         if (existentes.docs.isNotEmpty) return;
-        final diaVencimento = DateTime.now().day > 28
-            ? 28
-            : DateTime.now().day;
+        final diaVencimento =
+            diaVencimentoPadrao ??
+            (DateTime.now().day > 28 ? 28 : DateTime.now().day);
         await addPlanoModalidade(academiaId, {
           'aluno_id': alunoId,
           'modalidade_id': modalidadeId,
@@ -1097,12 +1101,122 @@ class FirestoreService {
         if (planoAtual != null && planoAtual.isNotEmpty) return;
         await _doc(academiaId, 'usuarios', alunoId).update({
           'plano_id': planoPadraoId,
+          if (diaVencimentoPadrao != null)
+            'dia_vencimento': diaVencimentoPadrao,
           'atualizado_em': FieldValue.serverTimestamp(),
         });
       }
     } catch (_) {
       // Matrícula já foi criada com sucesso — vincular o plano padrão é um
       // atalho de conveniência, não deve impedir/reportar erro na matrícula.
+    }
+  }
+
+  /// Executa `acao` em lotes de até [chunkSize] operações de `WriteBatch`,
+  /// commitando cada lote separadamente — o Firestore limita um batch a 500
+  /// operações; 400 dá margem de segurança.
+  Future<void> _commitEmChunks(
+    List<String> ids,
+    void Function(List<String> chunk, WriteBatch batch) acao, {
+    int chunkSize = 400,
+  }) async {
+    for (var i = 0; i < ids.length; i += chunkSize) {
+      final chunk = ids.sublist(i, (i + chunkSize).clamp(0, ids.length));
+      final batch = _db.batch();
+      acao(chunk, batch);
+      await batch.commit();
+    }
+  }
+
+  /// Aplica um plano (e, se informado, um dia de vencimento) a TODOS os
+  /// alunos com matrícula ativa na turma — sempre sobrescreve `plano_id` e
+  /// `dia_vencimento`, diferente de [vincularPlanoPadraoDaTurma] (que só
+  /// preenche quem ainda não tem plano). Ação explícita, disparada só
+  /// quando o admin confirma a propagação em massa ao trocar o plano
+  /// padrão da turma.
+  Future<void> aplicarPlanoATurma(
+    String academiaId, {
+    required String turmaId,
+    required String planoId,
+    int? diaVencimento,
+  }) async {
+    final matriculas = await getMatriculas(
+      academiaId,
+      turmaId: turmaId,
+      ativasOnly: true,
+    );
+    final alunoIds = matriculas
+        .map((m) => m['aluno_id']?.toString())
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    if (alunoIds.isEmpty) return;
+
+    final academia = await getAcademia(academiaId);
+    final porModalidade =
+        academia?['cobranca_por_modalidade_ativa'] as bool? ?? false;
+
+    if (porModalidade) {
+      final turmaDoc = await _doc(academiaId, 'turmas', turmaId).get();
+      final modalidadeId = (turmaDoc.data() as Map<String, dynamic>?)?['modalidadeId']
+          ?.toString();
+      if (modalidadeId == null || modalidadeId.isEmpty) return;
+
+      // Busca vínculos planos_modalidade EXISTENTES (ativos) desses alunos
+      // nessa modalidade, em chunks de 30 (limite de whereIn), pra decidir
+      // update (já tem vínculo) vs create (ainda não tem).
+      final existentesPorAluno = <String, String>{};
+      for (var i = 0; i < alunoIds.length; i += 30) {
+        final chunk = alunoIds.sublist(i, (i + 30).clamp(0, alunoIds.length));
+        final snap = await _col(academiaId, 'planos_modalidade')
+            .where('aluno_id', whereIn: chunk)
+            .where('modalidade_id', isEqualTo: modalidadeId)
+            .where('ativo', isEqualTo: true)
+            .get();
+        for (final doc in snap.docs) {
+          final alunoId = (doc.data() as Map<String, dynamic>)['aluno_id']
+              ?.toString();
+          if (alunoId != null) existentesPorAluno[alunoId] = doc.id;
+        }
+      }
+
+      await _commitEmChunks(alunoIds, (chunk, batch) {
+        for (final alunoId in chunk) {
+          final payload = {
+            'plano_id': planoId,
+            if (diaVencimento != null) 'dia_vencimento': diaVencimento,
+            'atualizado_em': FieldValue.serverTimestamp(),
+          };
+          final existenteId = existentesPorAluno[alunoId];
+          if (existenteId != null) {
+            batch.update(
+              _doc(academiaId, 'planos_modalidade', existenteId),
+              payload,
+            );
+          } else {
+            final ref = _col(academiaId, 'planos_modalidade').doc();
+            batch.set(ref, {
+              ...payload,
+              'id': ref.id,
+              'aluno_id': alunoId,
+              'modalidade_id': modalidadeId,
+              'ativo': true,
+              'criado_em': FieldValue.serverTimestamp(),
+            });
+          }
+        }
+      });
+    } else {
+      await _commitEmChunks(alunoIds, (chunk, batch) {
+        for (final alunoId in chunk) {
+          batch.update(_doc(academiaId, 'usuarios', alunoId), {
+            'plano_id': planoId,
+            if (diaVencimento != null) 'dia_vencimento': diaVencimento,
+            'atualizado_em': FieldValue.serverTimestamp(),
+          });
+        }
+      });
     }
   }
 

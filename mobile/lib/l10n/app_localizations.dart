@@ -5444,6 +5444,54 @@ abstract class AppLocalizations {
   /// **'Limite de dias por semana (opcional)'**
   String get plnWeeklyLimitField;
 
+  /// No description provided for @plnDueDayDefaultField.
+  ///
+  /// In pt, this message translates to:
+  /// **'Dia de vencimento padrão (1-28, opcional)'**
+  String get plnDueDayDefaultField;
+
+  /// No description provided for @plnInvalidDueDayDefault.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informe um dia de vencimento padrão entre 1 e 28, ou deixe vazio.'**
+  String get plnInvalidDueDayDefault;
+
+  /// No description provided for @sdUsePlanDueDayChip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar vencimento padrão do plano (dia {dia})'**
+  String sdUsePlanDueDayChip(int dia);
+
+  /// No description provided for @trmApplyPlanConfirmTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aplicar plano a todos os alunos da turma?'**
+  String get trmApplyPlanConfirmTitle;
+
+  /// No description provided for @trmApplyPlanConfirmBody.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count} aluno(s) matriculado(s) nesta turma vão passar a usar o plano \"{plano}\" com vencimento todo dia {dia}. Isso sobrescreve o plano e o vencimento atuais deles. Você ainda pode ajustar um aluno específico depois, na ficha dele.'**
+  String trmApplyPlanConfirmBody(int count, String plano, int dia);
+
+  /// No description provided for @trmApplyPlanConfirmBtn.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aplicar a todos'**
+  String get trmApplyPlanConfirmBtn;
+
+  /// No description provided for @trmApplyPlanApplied.
+  ///
+  /// In pt, this message translates to:
+  /// **'Plano aplicado a todos os alunos da turma.'**
+  String get trmApplyPlanApplied;
+
+  /// No description provided for @trmApplyPlanError.
+  ///
+  /// In pt, this message translates to:
+  /// **'A turma foi salva, mas não foi possível aplicar o plano aos alunos. Edite a turma de novo e tente aplicar outra vez.'**
+  String get trmApplyPlanError;
+
   /// No description provided for @apmTitle.
   ///
   /// In pt, this message translates to:

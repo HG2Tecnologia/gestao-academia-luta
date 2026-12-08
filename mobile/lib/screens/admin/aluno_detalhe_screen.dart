@@ -4337,6 +4337,24 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                     ),
                     const SizedBox(height: 10),
                   ],
+                  if ((planos.firstWhere(
+                            (p) => p['id']?.toString() == planoIdSel,
+                            orElse: () => const {},
+                          )['dia_vencimento_padrao']
+                          as num?)
+                      ?.toInt()
+                      case final diaPadrao?) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ActionChip(
+                        label: Text(_l.sdUsePlanDueDayChip(diaPadrao)),
+                        onPressed: () => setModal(
+                          () => diaVencCtrl.text = diaPadrao.toString(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   _editField(
                     diaVencCtrl,
                     _l.sdDueDayField,

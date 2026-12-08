@@ -1557,6 +1557,34 @@
   "plnModalityField": "Modalidade (cobrança por modalidade)",
   "plnModalityNone": "Nenhuma (plano genérico)",
   "plnWeeklyLimitField": "Limite de dias por semana (opcional)",
+  "plnDueDayDefaultField": "Dia de vencimento padrão (1-28, opcional)",
+  "plnInvalidDueDayDefault": "Informe um dia de vencimento padrão entre 1 e 28, ou deixe vazio.",
+  "sdUsePlanDueDayChip": "Usar vencimento padrão do plano (dia {dia})",
+  "@sdUsePlanDueDayChip": {
+    "placeholders": {
+      "dia": {
+        "type": "int"
+      }
+    }
+  },
+  "trmApplyPlanConfirmTitle": "Aplicar plano a todos os alunos da turma?",
+  "trmApplyPlanConfirmBody": "{count} aluno(s) matriculado(s) nesta turma vão passar a usar o plano \"{plano}\" com vencimento todo dia {dia}. Isso sobrescreve o plano e o vencimento atuais deles. Você ainda pode ajustar um aluno específico depois, na ficha dele.",
+  "@trmApplyPlanConfirmBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "plano": {
+        "type": "String"
+      },
+      "dia": {
+        "type": "int"
+      }
+    }
+  },
+  "trmApplyPlanConfirmBtn": "Aplicar a todos",
+  "trmApplyPlanApplied": "Plano aplicado a todos os alunos da turma.",
+  "trmApplyPlanError": "A turma foi salva, mas não foi possível aplicar o plano aos alunos. Edite a turma de novo e tente aplicar outra vez.",
   "apmTitle": "Planos por modalidade",
   "apmNewTitle": "Nova matrícula por modalidade",
   "apmEditTitle": "Editar matrícula",

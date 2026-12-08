@@ -898,6 +898,7 @@ class TurmaFormSheetState extends State<TurmaFormSheet> {
   String? _modalidadeId;
   String? _professorId;
   String? _planoPadraoId;
+  String? _planoPadraoIdOriginal;
   String? _nivel;
   bool _ativo = true;
   bool _usaGrausColoridos = false;
@@ -925,6 +926,7 @@ class TurmaFormSheetState extends State<TurmaFormSheet> {
       _nivel = t['nivel'] as String?;
       _ativo = t['ativo'] == true;
       _planoPadraoId = t['planoPadraoId']?.toString();
+      _planoPadraoIdOriginal = _planoPadraoId;
       _usaGrausColoridos = t['usa_graus_coloridos'] == true;
     }
     _loadDados();
@@ -1033,14 +1035,26 @@ class TurmaFormSheetState extends State<TurmaFormSheet> {
             : false,
       };
 
+      final turmaId = _editando ? widget.turma!['id'].toString() : null;
       if (_editando) {
         await firestoreService.updateTurma(
           widget.academiaId,
-          widget.turma!['id'].toString(),
+          turmaId!,
           body,
         );
       } else {
         await firestoreService.addTurma(widget.academiaId, body);
+      }
+
+      // Propagação em massa: só quando o plano padrão mudou NESTA edição
+      // (nunca ao salvar por outro motivo, ex. trocar o professor) e o
+      // novo plano tiver vencimento padrão configurado.
+      if (_editando &&
+          turmaId != null &&
+          _planoPadraoId != _planoPadraoIdOriginal &&
+          _planoPadraoId != null &&
+          _planoPadraoId!.isNotEmpty) {
+        await _oferecerAplicarPlanoATurma(turmaId, _planoPadraoId!);
       }
 
       if (mounted) Navigator.of(context).pop(true);
@@ -1055,6 +1069,100 @@ class TurmaFormSheetState extends State<TurmaFormSheet> {
       );
     } finally {
       if (mounted) setState(() => _salvando = false);
+    }
+  }
+
+  /// Chamado só quando o plano padrão da turma mudou nesta edição. Se o
+  /// plano escolhido tiver um dia de vencimento padrão, pergunta se o admin
+  /// quer sobrescrever plano+vencimento de todos os alunos já matriculados
+  /// ativamente na turma. Cancelar aqui não desfaz o save da turma, já
+  /// concluído antes desta chamada.
+  Future<void> _oferecerAplicarPlanoATurma(
+    String turmaId,
+    String planoId,
+  ) async {
+    final plano = _planos.firstWhere(
+      (p) => p['id']?.toString() == planoId,
+      orElse: () => const {},
+    );
+    final diaPadrao = (plano['dia_vencimento_padrao'] as num?)?.toInt();
+    if (diaPadrao == null) return;
+
+    final matriculas = await firestoreService.getMatriculas(
+      widget.academiaId,
+      turmaId: turmaId,
+      ativasOnly: true,
+    );
+    if (matriculas.isEmpty || !mounted) return;
+
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: context.c.surfaceContainer,
+        title: Text(
+          context.l10n.trmApplyPlanConfirmTitle,
+          style: TextStyle(
+            color: context.c.onSurface,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          context.l10n.trmApplyPlanConfirmBody(
+            matriculas.length,
+            plano['nome']?.toString() ?? '',
+            diaPadrao,
+          ),
+          style: TextStyle(color: context.c.onSurfaceVariant, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              context.l10n.commonCancel,
+              style: TextStyle(color: context.c.onSurfaceVariant),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              context.l10n.trmApplyPlanConfirmBtn,
+              style: TextStyle(
+                color: context.c.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+
+    try {
+      await firestoreService.aplicarPlanoATurma(
+        widget.academiaId,
+        turmaId: turmaId,
+        planoId: planoId,
+        diaVencimento: diaPadrao,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.trmApplyPlanApplied),
+            backgroundColor: context.sem.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.trmApplyPlanError),
+            backgroundColor: context.sem.danger,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     }
   }
 

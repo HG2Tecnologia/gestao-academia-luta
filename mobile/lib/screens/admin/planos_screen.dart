@@ -77,6 +77,10 @@ class _AdminPlanosScreenState extends State<AdminPlanosScreen> {
     final limiteDiasCtrl = TextEditingController(
       text: (plano?['limite_dias_semana'] as num?)?.toInt().toString() ?? '',
     );
+    final diaVencPadraoCtrl = TextEditingController(
+      text:
+          (plano?['dia_vencimento_padrao'] as num?)?.toInt().toString() ?? '',
+    );
     String? modalidadeId = plano?['modalidade_id']?.toString();
     if (modalidadeId != null &&
         !_modalidades.any((m) => m['id'] == modalidadeId)) {
@@ -187,6 +191,13 @@ class _AdminPlanosScreenState extends State<AdminPlanosScreen> {
                   TextInputType.number,
                   formatters: [FilteringTextInputFormatter.digitsOnly],
                 ),
+                const SizedBox(height: 10),
+                _campo(
+                  diaVencPadraoCtrl,
+                  _l.plnDueDayDefaultField,
+                  TextInputType.number,
+                  formatters: [FilteringTextInputFormatter.digitsOnly],
+                ),
                 if (erro != null) ...[
                   const SizedBox(height: 10),
                   Container(
@@ -223,6 +234,20 @@ class _AdminPlanosScreenState extends State<AdminPlanosScreen> {
                               setModal(() => erro = _l.plnInvalidValue);
                               return;
                             }
+                            final diaVencPadraoTexto = diaVencPadraoCtrl.text
+                                .trim();
+                            final diaVencPadrao = diaVencPadraoTexto.isEmpty
+                                ? null
+                                : int.tryParse(diaVencPadraoTexto);
+                            if (diaVencPadraoTexto.isNotEmpty &&
+                                (diaVencPadrao == null ||
+                                    diaVencPadrao < 1 ||
+                                    diaVencPadrao > 28)) {
+                              setModal(
+                                () => erro = _l.plnInvalidDueDayDefault,
+                              );
+                              return;
+                            }
                             setModal(() {
                               salvando = true;
                               erro = null;
@@ -242,6 +267,7 @@ class _AdminPlanosScreenState extends State<AdminPlanosScreen> {
                                     limiteDias != null && limiteDias > 0
                                     ? limiteDias
                                     : null,
+                                'dia_vencimento_padrao': diaVencPadrao,
                               };
                               if (isEdit) {
                                 await firestoreService.updatePlano(

@@ -3097,6 +3097,39 @@ class AppLocalizationsPt extends AppLocalizations {
   String get plnWeeklyLimitField => 'Limite de dias por semana (opcional)';
 
   @override
+  String get plnDueDayDefaultField =>
+      'Dia de vencimento padrão (1-28, opcional)';
+
+  @override
+  String get plnInvalidDueDayDefault =>
+      'Informe um dia de vencimento padrão entre 1 e 28, ou deixe vazio.';
+
+  @override
+  String sdUsePlanDueDayChip(int dia) {
+    return 'Usar vencimento padrão do plano (dia $dia)';
+  }
+
+  @override
+  String get trmApplyPlanConfirmTitle =>
+      'Aplicar plano a todos os alunos da turma?';
+
+  @override
+  String trmApplyPlanConfirmBody(int count, String plano, int dia) {
+    return '$count aluno(s) matriculado(s) nesta turma vão passar a usar o plano \"$plano\" com vencimento todo dia $dia. Isso sobrescreve o plano e o vencimento atuais deles. Você ainda pode ajustar um aluno específico depois, na ficha dele.';
+  }
+
+  @override
+  String get trmApplyPlanConfirmBtn => 'Aplicar a todos';
+
+  @override
+  String get trmApplyPlanApplied =>
+      'Plano aplicado a todos os alunos da turma.';
+
+  @override
+  String get trmApplyPlanError =>
+      'A turma foi salva, mas não foi possível aplicar o plano aos alunos. Edite a turma de novo e tente aplicar outra vez.';
+
+  @override
   String get apmTitle => 'Planos por modalidade';
 
   @override

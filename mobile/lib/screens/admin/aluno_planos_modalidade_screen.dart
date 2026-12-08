@@ -173,6 +173,24 @@ class _AlunoPlanosModalidadeScreenState
                   onChanged: (v) => setModal(() => planoId = v),
                 ),
                 const SizedBox(height: 10),
+                if ((_planos.firstWhere(
+                          (p) => p['id'] == planoId,
+                          orElse: () => const {},
+                        )['dia_vencimento_padrao']
+                        as num?)
+                    ?.toInt()
+                    case final diaPadrao?) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ActionChip(
+                      label: Text(_l.sdUsePlanDueDayChip(diaPadrao)),
+                      onPressed: () => setModal(
+                        () => diaVencCtrl.text = diaPadrao.toString(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 TextField(
                   controller: diaVencCtrl,
                   keyboardType: TextInputType.number,
