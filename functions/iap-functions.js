@@ -147,6 +147,12 @@ async function registrarEventoAssinatura({
   statusAnterior,
   statusNovo,
   origem,
+  // Quem clicou (uid do request.auth) e por que um evento não-sucesso
+  // aconteceu (motivo de ignorar, mensagem de erro) — existem pra dar
+  // rastreabilidade a um fluxo que, sem isso, só deixava rastro em log do
+  // Cloud Functions (que expira) quando dava errado antes de ativar.
+  uid,
+  motivo,
 }) {
   try {
     await db.collection("eventos_assinatura").add({
@@ -157,6 +163,8 @@ async function registrarEventoAssinatura({
       status_anterior: statusAnterior ?? null,
       status_novo: statusNovo ?? null,
       origem,
+      uid: uid || null,
+      motivo: motivo || null,
       criado_em: FieldValue.serverTimestamp(),
     });
   } catch (e) {
@@ -414,6 +422,10 @@ async function processarAtivacaoAssinatura({
         plano_transacao_em: transacaoEmMs ? new Date(transacaoEmMs).toISOString() : null,
         acesso_web: liberaWeb(productId),
         ...(jaAssinou ? {} : { plano_assinado_em: new Date().toISOString() }),
+        // Auto-cura: qualquer ativação bem-sucedida garante o campo gravado,
+        // mesmo pra academia criada antes dele existir ou que por algum
+        // motivo não tenha passado pelo backfill (scripts/backfill-app-account-token.js).
+        ...(atual.app_account_token ? {} : { app_account_token: academiaAppAccountToken(academiaId) }),
       });
 
       return {
@@ -429,6 +441,14 @@ async function processarAtivacaoAssinatura({
     logger.info(
       `processarAtivacaoAssinatura: academia ${academiaId}, produto ${productId} ignorado (${ignorada})`
     );
+    await registrarEventoAssinatura({
+      academiaId,
+      evento: "ativacao_ignorada",
+      produto: productId,
+      plataforma,
+      origem: origemEvento,
+      motivo: ignorada,
+    });
     return { ok: true, ambiente, ignorada };
   }
 
@@ -534,6 +554,41 @@ async function buscarAcademiaPorOriginalTransactionId(originalTransactionId) {
   return snap.docs[0].id;
 }
 
+// UUID v5 (namespace + nome, RFC 4122) determinístico a partir do academiaId.
+// Precisa gerar EXATAMENTE o mesmo valor que `academiaAppAccountToken` em
+// mobile/lib/core/app_account_token.dart — mesmo namespace, mesmo algoritmo.
+const NAMESPACE_APP_ACCOUNT_TOKEN = "90379d26-ebbc-4129-b070-8d69d0fac434";
+
+function academiaAppAccountToken(academiaId) {
+  const nsBytes = Buffer.from(NAMESPACE_APP_ACCOUNT_TOKEN.replace(/-/g, ""), "hex");
+  const nameBytes = Buffer.from(academiaId, "utf8");
+  const hash = crypto.createHash("sha1").update(Buffer.concat([nsBytes, nameBytes])).digest();
+  hash[6] = (hash[6] & 0x0f) | 0x50;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = hash.subarray(0, 16).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+// Rede de segurança pra primeira compra: o app manda esse token (gerado a
+// partir do academiaId, sem precisar de nenhuma chamada antes da compra) pra
+// Apple/Google ecoarem de volta no aviso de assinatura nova. Se a chamada
+// ao backend (ativarAssinaturaIOS/Android) nunca completar, esse é o único
+// jeito de achar a academia — sem `plano_original_transaction_id` gravado
+// ainda, nem o webhook nem a reconciliação diária (iap-reconciliation.js)
+// encontram a academia por nenhum outro caminho. Caso real que motivou isso:
+// compra confirmada na Apple que nunca foi vinculada à academia
+// (Cleilton/Muay Thai Emanuel, dez/2026).
+async function buscarAcademiaPorAppAccountToken(appAccountToken) {
+  if (!appAccountToken) return null;
+  const snap = await db
+    .collection("academias")
+    .where("app_account_token", "==", appAccountToken)
+    .limit(1)
+    .get();
+  if (snap.empty) return null;
+  return snap.docs[0].id;
+}
+
 // ── Roteamento por tipo de notificação (puro — sem chamar Apple/Google) ─────
 // Separado da verificação criptográfica de propósito: essa parte é 100%
 // nossa regra de negócio, então é a que cobrimos com teste automatizado
@@ -542,9 +597,12 @@ async function buscarAcademiaPorOriginalTransactionId(originalTransactionId) {
 // quem decodifica o JWS/consulta a API e repassa pra cá.
 //
 // Limitação conhecida: assinaturas ativadas ANTES desta correção (sem
-// plano_original_transaction_id salvo) não são encontradas aqui — só voltam
-// a sincronizar quando passarem de novo pelo fluxo validado (nova compra ou
-// restauração). Documentado também em listar-assinaturas-pro.js.
+// plano_original_transaction_id salvo) só são encontradas aqui se a academia
+// também já tiver `app_account_token` gravado (academias novas ganham isso
+// na criação; as antigas, pelo backfill rodado — ver scripts/backfill-app-account-token.js).
+// Sem nenhum dos dois, só volta a sincronizar quando passar de novo pelo
+// fluxo validado (nova compra ou restauração). Documentado também em
+// listar-assinaturas-pro.js.
 async function rotearNotificacaoAssinatura({
   notificationType,
   originalTransactionId,
@@ -555,11 +613,26 @@ async function rotearNotificacaoAssinatura({
   transactionId,
   renovacaoAutomatica,
   transacaoEmMs,
+  appAccountToken,
   origemEvento = "webhook",
 }) {
-  const academiaId = await buscarAcademiaPorOriginalTransactionId(
+  let academiaId = await buscarAcademiaPorOriginalTransactionId(
     originalTransactionId
   );
+  // Só usa o fallback num tipo de notificação que já significaria "sincroniza
+  // como ativa" (SUBSCRIBED na Apple; a Google nunca manda SUBSCRIBED — uma
+  // assinatura nova chega como DID_RENEW mesmo, ver SUBSCRIPTION_STATE_PARA_NOTIFICATION_TYPE).
+  // Troca/reembolso/cancelamento de uma assinatura que a gente já conhece
+  // sempre acha a academia pelo originalTransactionId; se não achar aqui, é
+  // porque não é dela mesmo, não porque falta vínculo.
+  if (!academiaId && (notificationType === "SUBSCRIBED" || notificationType === "DID_RENEW")) {
+    academiaId = await buscarAcademiaPorAppAccountToken(appAccountToken);
+    if (academiaId) {
+      logger.info(
+        `rotearNotificacaoAssinatura: academia ${academiaId} encontrada via app_account_token (originalTransactionId ${originalTransactionId} ainda não vinculado)`
+      );
+    }
+  }
   if (!academiaId) {
     logger.info(
       `rotearNotificacaoAssinatura: nenhuma academia para originalTransactionId ${originalTransactionId}`
@@ -678,6 +751,7 @@ async function processarNotificacaoApple(decoded, appAppleId, origemEvento = "we
     transactionId: transacao.transactionId,
     renovacaoAutomatica,
     transacaoEmMs: transacao.purchaseDate,
+    appAccountToken: transacao.appAccountToken,
     origemEvento,
   });
 }
@@ -781,6 +855,7 @@ async function aplicarCompraGoogle(purchaseToken, compra, origemEvento = "webhoo
     originalTransactionId: purchaseToken,
     ...dadosDaCompraAndroid(item, compra),
     renovacaoAutomatica,
+    appAccountToken: compra.externalAccountIdentifiers?.obfuscatedExternalAccountId,
     origemEvento,
   });
 }
@@ -811,49 +886,80 @@ exports.ativarAssinaturaIOS = onCall(
     if (!request.auth?.uid) {
       throw new HttpsError("unauthenticated", "Não autenticado.");
     }
-    const { academiaId, jwsTransaction } = request.data || {};
+    // `produtoTentado` é só pra log: vem direto do app (PurchaseDetails.productID),
+    // sem validação — nunca usado pra decidir nada, só pra sabermos o que o
+    // usuário tentou comprar mesmo quando a verificação com a Apple falha
+    // antes de decodificar a transação de verdade.
+    const { academiaId, jwsTransaction, produtoTentado } = request.data || {};
     if (!academiaId || !jwsTransaction) {
       throw new HttpsError("invalid-argument", "Dados da compra incompletos.");
     }
     await exigirEquipeDaAcademia(request.auth.uid, academiaId);
 
-    let decoded, ambiente;
-    try {
-      const appAppleId = Number(APPLE_APP_ID.value()) || undefined;
-      const resultado = await verificarTransacaoApple(
-        jwsTransaction,
-        appAppleId
-      );
-      decoded = resultado.decoded;
-      ambiente = resultado.ambiente;
-    } catch (e) {
-      logger.error("ativarAssinaturaIOS: falha ao verificar transação", e);
-      throw new HttpsError(
-        "permission-denied",
-        "Não foi possível validar a compra junto à Apple."
-      );
-    }
-
-    if (decoded.bundleId !== BUNDLE_ID) {
-      throw new HttpsError("permission-denied", "Aplicativo não corresponde.");
-    }
-    if (decoded.revocationDate) {
-      throw new HttpsError(
-        "permission-denied",
-        "Essa transação foi revogada/reembolsada."
-      );
-    }
-
-    return processarAtivacaoAssinatura({
+    // Grava ANTES de validar com a Apple — garante rastro mesmo se a função
+    // cair/der timeout/lançar algo não previsto no try/catch abaixo (o caso
+    // real que motivou isso: uma compra confirmada na Apple nunca apareceu
+    // em `eventos_assinatura`, e não havia nenhum jeito de saber se a
+    // ligação pro backend sequer tinha acontecido).
+    await registrarEventoAssinatura({
       academiaId,
-      productId: decoded.productId,
+      evento: "tentativa_compra",
+      produto: produtoTentado || null,
       plataforma: "ios",
-      ambiente,
-      expiresAtMs: decoded.expiresDate,
-      transactionId: decoded.transactionId,
-      originalTransactionId: decoded.originalTransactionId,
-      transacaoEmMs: decoded.purchaseDate,
+      origem: "app",
+      uid: request.auth.uid,
     });
+
+    try {
+      let decoded, ambiente;
+      try {
+        const appAppleId = Number(APPLE_APP_ID.value()) || undefined;
+        const resultado = await verificarTransacaoApple(
+          jwsTransaction,
+          appAppleId
+        );
+        decoded = resultado.decoded;
+        ambiente = resultado.ambiente;
+      } catch (e) {
+        logger.error("ativarAssinaturaIOS: falha ao verificar transação", e);
+        throw new HttpsError(
+          "permission-denied",
+          "Não foi possível validar a compra junto à Apple."
+        );
+      }
+
+      if (decoded.bundleId !== BUNDLE_ID) {
+        throw new HttpsError("permission-denied", "Aplicativo não corresponde.");
+      }
+      if (decoded.revocationDate) {
+        throw new HttpsError(
+          "permission-denied",
+          "Essa transação foi revogada/reembolsada."
+        );
+      }
+
+      return await processarAtivacaoAssinatura({
+        academiaId,
+        productId: decoded.productId,
+        plataforma: "ios",
+        ambiente,
+        expiresAtMs: decoded.expiresDate,
+        transactionId: decoded.transactionId,
+        originalTransactionId: decoded.originalTransactionId,
+        transacaoEmMs: decoded.purchaseDate,
+      });
+    } catch (e) {
+      await registrarEventoAssinatura({
+        academiaId,
+        evento: "falha_ativacao",
+        produto: produtoTentado || null,
+        plataforma: "ios",
+        origem: "app",
+        uid: request.auth.uid,
+        motivo: e?.message || "erro_desconhecido",
+      });
+      throw e;
+    }
   }
 );
 
@@ -871,49 +977,73 @@ exports.ativarAssinaturaAndroid = onCall(
     if (!request.auth?.uid) {
       throw new HttpsError("unauthenticated", "Não autenticado.");
     }
-    const { academiaId, purchaseToken } = request.data || {};
+    const { academiaId, purchaseToken, produtoTentado } = request.data || {};
     if (!academiaId || !purchaseToken) {
       throw new HttpsError("invalid-argument", "Dados da compra incompletos.");
     }
     await exigirEquipeDaAcademia(request.auth.uid, academiaId);
 
-    let compra;
-    try {
-      compra = await verificarCompraAndroid(
-        purchaseToken,
-        GOOGLE_PLAY_SERVICE_ACCOUNT_JSON.value()
-      );
-    } catch (e) {
-      logger.error("ativarAssinaturaAndroid: falha ao verificar compra", e);
-      throw new HttpsError(
-        "permission-denied",
-        "Não foi possível validar a compra junto à Google Play."
-      );
-    }
+    // Mesmo motivo do `ativarAssinaturaIOS`: rastro de que a chamada chegou
+    // até aqui, gravado antes de qualquer validação externa poder falhar.
+    await registrarEventoAssinatura({
+      academiaId,
+      evento: "tentativa_compra",
+      produto: produtoTentado || null,
+      plataforma: "android",
+      origem: "app",
+      uid: request.auth.uid,
+    });
 
-    const item = itemVigenteGoogle(compra.lineItems);
-    if (
-      item &&
-      !ESTADOS_ANDROID_INVALIDOS.has(compra.subscriptionState) &&
-      compra.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING"
-    ) {
+    try {
+      let compra;
       try {
-        await confirmarCompraAndroid(
+        compra = await verificarCompraAndroid(
           purchaseToken,
-          item.productId,
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON.value()
         );
       } catch (e) {
-        // Não impede a ativação (o assinante já pagou e já validamos a
-        // compra) — só loga, pra não deixar a confirmação pendente passar
-        // batido e virar reembolso automático em 3 dias.
-        logger.error("ativarAssinaturaAndroid: falha ao confirmar (acknowledge) a compra", {
-          academiaId, motivo: e.message,
-        });
+        logger.error("ativarAssinaturaAndroid: falha ao verificar compra", e);
+        throw new HttpsError(
+          "permission-denied",
+          "Não foi possível validar a compra junto à Google Play."
+        );
       }
-    }
 
-    return ativarCompraAndroid({ academiaId, purchaseToken, compra });
+      const item = itemVigenteGoogle(compra.lineItems);
+      if (
+        item &&
+        !ESTADOS_ANDROID_INVALIDOS.has(compra.subscriptionState) &&
+        compra.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING"
+      ) {
+        try {
+          await confirmarCompraAndroid(
+            purchaseToken,
+            item.productId,
+            GOOGLE_PLAY_SERVICE_ACCOUNT_JSON.value()
+          );
+        } catch (e) {
+          // Não impede a ativação (o assinante já pagou e já validamos a
+          // compra) — só loga, pra não deixar a confirmação pendente passar
+          // batido e virar reembolso automático em 3 dias.
+          logger.error("ativarAssinaturaAndroid: falha ao confirmar (acknowledge) a compra", {
+            academiaId, motivo: e.message,
+          });
+        }
+      }
+
+      return await ativarCompraAndroid({ academiaId, purchaseToken, compra });
+    } catch (e) {
+      await registrarEventoAssinatura({
+        academiaId,
+        evento: "falha_ativacao",
+        produto: produtoTentado || null,
+        plataforma: "android",
+        origem: "app",
+        uid: request.auth.uid,
+        motivo: e?.message || "erro_desconhecido",
+      });
+      throw e;
+    }
   }
 );
 
@@ -1077,6 +1207,8 @@ exports._internal = {
   avisarEventoAssinatura,
   avisarCompraAssinatura,
   buscarAcademiaPorOriginalTransactionId,
+  buscarAcademiaPorAppAccountToken,
+  academiaAppAccountToken,
   rotearNotificacaoAssinatura,
   processarNotificacaoApple,
   processarNotificacaoGooglePlay,

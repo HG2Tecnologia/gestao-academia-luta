@@ -135,16 +135,22 @@ service cloud.firestore {
               'cupom_base_plan_android', 'turmas_ativas_contagem',
               'alunos_ativos_contagem', 'funcionarios_contagem',
               'academia_parceira', 'acesso_liberado', 'acesso_motivo',
+              // Usado pelo webhook da loja (fallback de 1ª compra) pra achar a
+              // academia certa — se um Admin pudesse editar o próprio depois
+              // de criado, poderia desviar a ativação de outra academia pra
+              // si (bastaria copiar o token de uma academia-alvo).
+              'app_account_token',
               'criado_em'];
     }
 
-    // Academia nova nasce sem plano: app e web enviam só `plano_tipo: 0` e
-    // `criado_em` com a hora do servidor.
+    // Academia nova nasce sem plano: app e web enviam só `plano_tipo: 0`,
+    // `criado_em` com a hora do servidor, e `app_account_token` (derivado só
+    // do próprio academiaId, sem nenhum dado de plano).
     function nasceSemPlano() {
       return request.resource.data.get('plano_tipo', 0) == 0 &&
         request.resource.data.get('criado_em', request.time) == request.time &&
         !request.resource.data.keys()
-          .hasAny(camposPlanoProtegidos().removeAll(['plano_tipo', 'criado_em']));
+          .hasAny(camposPlanoProtegidos().removeAll(['plano_tipo', 'criado_em', 'app_account_token']));
     }
 
     // Dados da academia — qualquer membro pode ler; escrita restrita por role

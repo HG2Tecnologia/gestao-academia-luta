@@ -995,3 +995,110 @@ for (const estado of ["SUBSCRIPTION_STATE_ON_HOLD", "SUBSCRIPTION_STATE_PAUSED"]
     );
   });
 }
+
+// ── app_account_token: rede de segurança pra primeira compra ───────────────
+// Cobre o caso real que motivou a correção: a chamada do app pro backend
+// (ativarAssinaturaIOS/Android) nunca completa, então a academia nunca
+// ganha `plano_original_transaction_id` — sem esse vínculo, o webhook não
+// acharia a academia por nenhum outro caminho. Ver comentário em
+// `rotearNotificacaoAssinatura` (iap-functions.js).
+
+test("academiaAppAccountToken: determinístico (mesmo academiaId sempre gera o mesmo token)", () => {
+  const a = _internal.academiaAppAccountToken("academia-xyz");
+  const b = _internal.academiaAppAccountToken("academia-xyz");
+  assert.equal(a, b);
+  assert.notEqual(a, _internal.academiaAppAccountToken("outra-academia"));
+});
+
+test("buscarAcademiaPorAppAccountToken encontra a academia certa", async () => {
+  const academiaId = await criarAcademia();
+  const token = _internal.academiaAppAccountToken(academiaId);
+  await db.doc(`academias/${academiaId}`).set({ app_account_token: token }, { merge: true });
+  assert.equal(await _internal.buscarAcademiaPorAppAccountToken(token), academiaId);
+});
+
+test("buscarAcademiaPorAppAccountToken retorna null quando não encontra", async () => {
+  assert.equal(await _internal.buscarAcademiaPorAppAccountToken("token-inexistente"), null);
+});
+
+test("rotear: SUBSCRIBED sem originalTransactionId vinculado ativa via app_account_token (1ª compra, chamada do app nunca completou)", async () => {
+  const academiaId = await criarAcademia();
+  const token = _internal.academiaAppAccountToken(academiaId);
+  await db.doc(`academias/${academiaId}`).set({ app_account_token: token }, { merge: true });
+
+  await _internal.rotearNotificacaoAssinatura({
+    notificationType: "SUBSCRIBED",
+    originalTransactionId: "tx-nunca-vinculada",
+    productId: PRODUTO,
+    plataforma: "ios",
+    ambiente: "production",
+    expiresAtMs: DAQUI_30_DIAS,
+    appAccountToken: token,
+  });
+
+  const d = await lerAcademia(academiaId);
+  assert.equal(d.plano_tipo, 1);
+  assert.equal(d.plano_status, "ativo");
+  assert.equal(d.plano_original_transaction_id, "tx-nunca-vinculada");
+});
+
+test("rotear: DID_RENEW sem originalTransactionId vinculado também ativa via app_account_token (1ª compra Android, que sempre chega como DID_RENEW)", async () => {
+  const academiaId = await criarAcademia();
+  const token = _internal.academiaAppAccountToken(academiaId);
+  await db.doc(`academias/${academiaId}`).set({ app_account_token: token }, { merge: true });
+
+  await _internal.rotearNotificacaoAssinatura({
+    notificationType: "DID_RENEW",
+    originalTransactionId: "tx-android-nunca-vinculada",
+    productId: PRODUTO,
+    plataforma: "android",
+    ambiente: "production",
+    expiresAtMs: DAQUI_30_DIAS,
+    appAccountToken: token,
+  });
+
+  assert.equal((await lerAcademia(academiaId)).plano_tipo, 1);
+});
+
+test("rotear: sem app_account_token bate e sem originalTransactionId vinculado, só ignora (não inventa academia)", async () => {
+  await assert.doesNotReject(
+    _internal.rotearNotificacaoAssinatura({
+      notificationType: "SUBSCRIBED",
+      originalTransactionId: "tx-sem-ninguem",
+      productId: PRODUTO,
+      plataforma: "ios",
+      ambiente: "production",
+      expiresAtMs: DAQUI_30_DIAS,
+      appAccountToken: "token-de-ninguem",
+    })
+  );
+});
+
+test("rotear: REFUND não usa o fallback de app_account_token (nunca cria vínculo numa revogação)", async () => {
+  const academiaId = await criarAcademia();
+  const token = _internal.academiaAppAccountToken(academiaId);
+  await db.doc(`academias/${academiaId}`).set({ app_account_token: token }, { merge: true });
+
+  await _internal.rotearNotificacaoAssinatura({
+    notificationType: "REFUND",
+    originalTransactionId: "tx-nunca-vinculada-refund",
+    plataforma: "ios",
+    appAccountToken: token,
+  });
+
+  const d = await lerAcademia(academiaId);
+  assert.equal(d.plano_tipo ?? 0, 0);
+});
+
+test("processarAtivacaoAssinatura grava app_account_token quando a academia ainda não tinha", async () => {
+  const academiaId = await criarAcademia();
+  await ativarPara(academiaId);
+  const d = await lerAcademia(academiaId);
+  assert.equal(d.app_account_token, _internal.academiaAppAccountToken(academiaId));
+});
+
+test("processarAtivacaoAssinatura nunca sobrescreve um app_account_token já gravado", async () => {
+  const academiaId = await criarAcademia({ app_account_token: "token-fixo-de-antes" });
+  await ativarPara(academiaId);
+  assert.equal((await lerAcademia(academiaId)).app_account_token, "token-fixo-de-antes");
+});

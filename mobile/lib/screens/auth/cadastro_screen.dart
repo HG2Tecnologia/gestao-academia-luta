@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/app_account_token.dart';
 import '../../core/auth_storage.dart';
 import '../../core/constants.dart';
 import '../../core/firestore_service.dart';
@@ -129,6 +130,10 @@ class _CadastroScreenState extends State<CadastroScreen> {
         'noticias_ativas': false,
         'created_by_uid': uid,
         'criado_em': FieldValue.serverTimestamp(),
+        // Gravado desde a criação pra ser possível achar essa academia pelo
+        // webhook da loja mesmo numa primeira compra cuja chamada ao backend
+        // nunca chegue a completar (ver app_account_token.dart).
+        'app_account_token': academiaAppAccountToken(academiaId),
       });
 
       // 3. Criar usuário Admin na subcoleção

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
+import 'app_account_token.dart';
 import 'auth_storage.dart';
 import 'firestore_service.dart';
 import 'plan_catalog.dart';
@@ -47,7 +49,17 @@ class IapService {
     storeAvailable = await _iap.isAvailable();
     if (!storeAvailable) return;
 
-    _sub ??= _iap.purchaseStream.listen(_handlePurchases, onError: (_) {});
+    // Sem o recordError aqui, um erro no próprio stream da loja (ex.: canal
+    // de plataforma falhando) desaparecia sem deixar rastro nenhum — nem no
+    // Crashlytics, nem em lugar algum.
+    _sub ??= _iap.purchaseStream.listen(
+      _handlePurchases,
+      onError: (e, st) => FirebaseCrashlytics.instance.recordError(
+        e,
+        st,
+        reason: 'IapService.purchaseStream falhou',
+      ),
+    );
 
     // Produto ainda não criado na loja só volta em `notFoundIDs`.
     final response = await _iap.queryProductDetails({
@@ -134,7 +146,20 @@ class IapService {
 
   Future<void> comprar(ProductDetails product, DecisaoCompra decisao) async {
     assert(decisao is! CompraBloqueada);
-    PurchaseParam parametros = PurchaseParam(productDetails: product);
+    // Enviado pra loja (appAccountToken na Apple, obfuscatedAccountId no
+    // Google) pra ela ecoar esse valor de volta no aviso de assinatura nova
+    // (webhook) — assim o servidor acha a academia mesmo que esta chamada
+    // de compra nunca complete do lado do app. Sempre o mesmo valor pra essa
+    // academia (ver app_account_token.dart).
+    final user = await AuthStorage.getUser();
+    final academiaId = user?.academiaId;
+    final appAccountToken =
+        academiaId != null ? academiaAppAccountToken(academiaId) : null;
+
+    PurchaseParam parametros = PurchaseParam(
+      productDetails: product,
+      applicationUserName: appAccountToken,
+    );
     if (product is GooglePlayProductDetails) {
       ChangeSubscriptionParam? troca;
       // Na Apple a troca é automática dentro do grupo de assinaturas. No
@@ -153,6 +178,7 @@ class IapService {
       }
       parametros = GooglePlayPurchaseParam(
         productDetails: product,
+        applicationUserName: appAccountToken,
         offerToken: await _offerTokenCupomElegivel(product),
         changeSubscriptionParam: troca,
       );
@@ -235,6 +261,11 @@ class IapService {
   // assinatura real (as regras do Firestore também bloqueiam escrita direta
   // desses campos pelo cliente, como segunda camada).
   Future<void> _ativarBackend(PurchaseDetails purchase) async {
+    // `produtoTentado` vai junto na chamada só pra log do lado do servidor —
+    // nunca é usado lá pra decidir nada, só garante que mesmo uma falha de
+    // validação (Apple/Google) deixa registrado o que o usuário tentou
+    // comprar (caso real que motivou isso: uma compra confirmada na loja que
+    // nunca deixou nenhum rastro em `eventos_assinatura`).
     try {
       final user = await AuthStorage.getUser();
       final academiaId = user?.academiaId;
@@ -244,22 +275,34 @@ class IapService {
         await FirebaseFunctions.instance.httpsCallable('ativarAssinaturaIOS').call({
           'academiaId': academiaId,
           'jwsTransaction': purchase.verificationData.serverVerificationData,
+          'produtoTentado': purchase.productID,
         });
       } else if (Platform.isAndroid) {
         await FirebaseFunctions.instance.httpsCallable('ativarAssinaturaAndroid').call({
           'academiaId': academiaId,
           'purchaseToken': purchase.verificationData.serverVerificationData,
+          'produtoTentado': purchase.productID,
         });
       } else {
         throw Exception('Plataforma sem validação de compra configurada.');
       }
       onPurchaseResult?.call(true, null);
-    } on FirebaseFunctionsException catch (e) {
+    } on FirebaseFunctionsException catch (e, st) {
+      FirebaseCrashlytics.instance.recordError(
+        e,
+        st,
+        reason: 'IapService._ativarBackend falhou (${purchase.productID})',
+      );
       onPurchaseResult?.call(
         false,
         e.message ?? 'Não foi possível validar sua compra junto à loja.',
       );
-    } catch (_) {
+    } catch (e, st) {
+      FirebaseCrashlytics.instance.recordError(
+        e,
+        st,
+        reason: 'IapService._ativarBackend falhou (${purchase.productID})',
+      );
       onPurchaseResult?.call(
         false,
         'Compra confirmada, mas erro ao ativar. Entre em contato com o suporte.',
