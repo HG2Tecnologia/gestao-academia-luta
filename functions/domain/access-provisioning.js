@@ -68,11 +68,35 @@ function identityForAuthEmail(authEmail) {
 /**
  * Texto curto dizendo COMO a pessoa deve entrar — mostrado para a academia
  * repassar ao aluno junto com a senha temporária.
+ *
+ * Nunca chamar direto a partir dos dados da ficha (telefone/e-mail
+ * cadastrados) — ela só SUPÕE qual login existe, sem checar a conta Auth de
+ * verdade. Usar `loginHintFromAuthEmail`, que lê o e-mail da conta Auth
+ * realmente afetada pela redefinição. Mantida só para o teste de
+ * compatibilidade/registro histórico do bug (issue #10: aluno com conta só
+ * por e-mail recebia "entre por telefone" porque a ficha tinha telefone
+ * cadastrado, mesmo sem login algum por telefone existir).
  */
 function loginHint({ realEmail, phoneCanonical }, rawTelefone) {
   if (phoneCanonical) return `telefone ${rawTelefone || phoneCanonical}`;
   if (realEmail) return `e-mail ${realEmail}`;
   return "telefone ou e-mail cadastrado";
+}
+
+/**
+ * Mesma ideia de `loginHint`, mas a partir do e-mail de login da conta Auth
+ * que FOI DE VERDADE afetada pela redefinição/provisionamento — em vez de
+ * supor pelo que está cadastrado na ficha. Corrige o bug da issue #10: uma
+ * ficha pode ter telefone cadastrado sem que exista nenhuma conta Auth
+ * criada com esse telefone (conta criada só com e-mail, por ex. no primeiro
+ * acesso digitando e-mail) — aí "entre por telefone" simplesmente não
+ * funciona, porque esse login nunca existiu.
+ */
+function loginHintFromAuthEmail(authEmail, rawTelefone) {
+  const identifier = identityForAuthEmail(authEmail);
+  if (!identifier) return "telefone ou e-mail cadastrado";
+  if (identifier.startsWith("+")) return `telefone ${rawTelefone || identifier}`;
+  return `e-mail ${identifier}`;
 }
 
 /**
@@ -106,5 +130,6 @@ module.exports = {
   primaryLoginEmail,
   identityForAuthEmail,
   loginHint,
+  loginHintFromAuthEmail,
   decidirAcaoContasCompartilhadas,
 };

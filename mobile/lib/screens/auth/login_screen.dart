@@ -167,20 +167,23 @@ class _LoginScreenState extends State<LoginScreen> {
     'wrong-password',
   };
 
-  /// Um e-mail digitado pode ser só o CONTATO de um cadastro cuja conta do
-  /// Firebase Auth na verdade usa o e-mail sintético do telefone
-  /// (`<digitos>@sensei.app`). Descobre esses e-mails alternativos pelo
-  /// servidor para tentar o login por eles também.
-  Future<List<String>> _emailsAlternativosPara(String email) async {
+  /// O identificador digitado (e-mail OU telefone) pode ser só o CONTATO de
+  /// um cadastro cuja conta do Firebase Auth na verdade usa outro e-mail de
+  /// login — o sintético do telefone (`<digitos>@sensei.app`) quando se
+  /// digitou e-mail, ou o e-mail real quando se digitou telefone mas a
+  /// conta nunca chegou a ser criada por ele (issue #10). Descobre esses
+  /// e-mails alternativos pelo servidor (`findProfiles` detecta e-mail vs.
+  /// telefone sozinho) para tentar o login por eles também.
+  Future<List<String>> _emailsAlternativosPara(String identificador) async {
     try {
-      final descoberta = await firebaseIdentityService.discoverProfiles(email);
+      final descoberta = await firebaseIdentityService.discoverProfiles(identificador);
       final alternativos = <String>{};
       for (final perfil in descoberta.profiles) {
         final lista = perfil['authEmails'];
         if (lista is List) {
           for (final item in lista) {
             final valor = item?.toString().trim() ?? '';
-            if (valor.isNotEmpty && valor.toLowerCase() != email) {
+            if (valor.isNotEmpty && valor.toLowerCase() != identificador.toLowerCase()) {
               alternativos.add(valor);
             }
           }
@@ -231,13 +234,23 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       } on FirebaseAuthException catch (error) {
         lastError = error;
-        if (!const {
-          'invalid-credential',
-          'user-not-found',
-          'wrong-password',
-        }.contains(error.code)) {
-          rethrow;
-        }
+        if (!_authRetryCodes.contains(error.code)) rethrow;
+      }
+    }
+    // Ficha com telefone cadastrado não garante que a conta tenha sido
+    // criada por ele — pode ter nascido só com e-mail (issue #10). Antes de
+    // desistir, descobre pelo servidor o e-mail de login real desse perfil
+    // e tenta por ele também (mesma via que já existe no sentido contrário,
+    // de e-mail pro telefone, em `_emailsAlternativosPara`).
+    for (final alternativo in await _emailsAlternativosPara(_idCtrl.text.trim())) {
+      try {
+        return await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: alternativo,
+          password: senha,
+        );
+      } on FirebaseAuthException catch (erroAlt) {
+        lastError = erroAlt;
+        if (!_authRetryCodes.contains(erroAlt.code)) rethrow;
       }
     }
     throw lastError ?? FirebaseAuthException(code: 'invalid-credential');

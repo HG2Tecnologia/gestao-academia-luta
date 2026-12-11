@@ -277,6 +277,55 @@ test("redefinição faz fan-out: telefone e e-mail da mesma pessoa ficam com a m
   });
 });
 
+// issue #10: ficha com telefone cadastrado, mas a conta Auth só existe pelo
+// e-mail (ex.: primeiro acesso digitando e-mail) — nenhuma conta sintética
+// de telefone chegou a ser criada. `loginHint` antigo supunha "entre por
+// telefone" só porque a ficha tinha telefone, e esse login nunca funcionava.
+test("redefinição: ficha com telefone mas conta só por e-mail sugere e-mail, nunca telefone (issue #10)", async () => {
+  await environment.withSecurityRulesDisabled((ctx) => seed(ctx));
+
+  const auth = getAuth(app);
+  await createUserWithEmailAndPassword(auth, "admin-i10@sensei.app", "SenhaFixtureAdmin1");
+  const adminUid = auth.currentUser.uid;
+  await createUserWithEmailAndPassword(auth, "aluno.i10@gmail.com", "SenhaEmailI10");
+  const uidEmail = auth.currentUser.uid;
+
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    const fs = ctx.firestore();
+    await fs.doc("usuariosFirebase/uid-admin").delete();
+    await fs.doc(`usuariosFirebase/${adminUid}`).set({
+      schemaVersion: 2,
+      profile_refs: [
+        { key: "academy-a|funcionarios|admin-a", academiaId: "academy-a", colecao: "funcionarios", usuarioId: "admin-a", perfil_nome: "Admin", nome: "Admin A" },
+      ],
+    });
+    await fs.doc("academias/academy-a/usuarios/aluno-i10").set({
+      nome: "Aluno Issue10",
+      perfil: 3,
+      ativo: true,
+      email: "aluno.i10@gmail.com",
+      telefone: "(21) 90000-0010",
+      telefone_digits: "21900000010",
+      firebaseUid: uidEmail,
+    });
+    await fs.doc(`usuariosFirebase/${uidEmail}`).set({
+      schemaVersion: 2,
+      profile_refs: [
+        { key: "academy-a|usuarios|aluno-i10", academiaId: "academy-a", colecao: "usuarios", usuarioId: "aluno-i10", perfil_nome: "Aluno", nome: "Aluno Issue10" },
+      ],
+    });
+  });
+
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, "admin-i10@sensei.app", "SenhaFixtureAdmin1");
+
+  const resetar = httpsCallable(getFunctions(app), "adminResetPassword");
+  const resultado = await resetar({ academiaId: "academy-a", colecao: "usuarios", usuarioId: "aluno-i10" });
+  assert.equal(resultado.data.contas, 1);
+  assert.match(resultado.data.loginHint, /e-mail/);
+  assert.doesNotMatch(resultado.data.loginHint, /telefone/);
+});
+
 test("provisão na criação: aluno sem conta ganha acesso pelo telefone", async () => {
   await environment.withSecurityRulesDisabled((ctx) => seed(ctx));
 

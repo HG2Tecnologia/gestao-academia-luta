@@ -12,7 +12,7 @@ const {
   loginIdentifiers,
   primaryLoginEmail,
   identityForAuthEmail,
-  loginHint,
+  loginHintFromAuthEmail,
   decidirAcaoContasCompartilhadas,
 } = require("./domain/access-provisioning");
 const { findProfiles, upsertAccount } = require("./account-functions");
@@ -248,7 +248,7 @@ async function provisionAccount({ academiaId, colecao, usuarioId, targetData, re
     uid, authUserEmail, academiaId, colecao, usuarioId, targetData, realEmail, phoneCanonical,
   });
 
-  return uid;
+  return { uid, authUserEmail };
 }
 
 async function marcarTrocaObrigatoria(uid, authorityNome, callerUid) {
@@ -467,6 +467,12 @@ async function executarAdminResetPassword(request) {
 
   const contasAtingidas = [];
   let temporaryPassword = "";
+  // E-mails de login (reais ou sintéticos) das contas Auth REALMENTE
+  // afetadas pela operação — o hint de login é calculado a partir deles,
+  // nunca do telefone/e-mail da ficha (issue #10: a ficha pode ter telefone
+  // cadastrado sem existir login algum por telefone, se a conta foi criada
+  // só com e-mail — sugerir "entre por telefone" nesse caso não funciona).
+  const authEmailsAtingidos = [];
 
   if (acao === "vincular_sem_senha") {
     // A academia escolheu não mexer na senha de quem já tem uma — só vincula
@@ -478,31 +484,36 @@ async function executarAdminResetPassword(request) {
       uid: uidExistente, authUserEmail, academiaId, colecao, usuarioId, targetData, realEmail, phoneCanonical,
     });
     contasAtingidas.push(uidExistente);
+    authEmailsAtingidos.push(authUserEmail);
   } else {
     temporaryPassword = generateTemporaryPassword((max) => crypto.randomInt(max));
     if (alvo.length === 0) {
       // Ninguém ainda tem acesso — provisiona.
-      const uid = await provisionAccount({
+      const { uid, authUserEmail } = await provisionAccount({
         academiaId, colecao, usuarioId, targetData, realEmail, phoneCanonical, temporaryPassword,
       });
       await marcarTrocaObrigatoria(uid, authority.nome, request.auth.uid);
       contasAtingidas.push(uid);
+      authEmailsAtingidos.push(authUserEmail);
     } else {
       // Contas diferentes são independentes entre si — só a sequência DENTRO
       // de cada uma (senha -> revogar -> marcar) precisa ser mantida.
-      await Promise.all(
+      const atualizados = await Promise.all(
         alvo.map(async (uid) => {
-          await auth.updateUser(uid, { password: temporaryPassword });
+          const atualizado = await auth.updateUser(uid, { password: temporaryPassword });
           await auth.revokeRefreshTokens(uid);
           await marcarTrocaObrigatoria(uid, authority.nome, request.auth.uid);
+          return atualizado;
         }),
       );
       contasAtingidas.push(...alvo);
+      authEmailsAtingidos.push(...atualizados.map((u) => u.email).filter(Boolean));
       // O perfil alvo não estava vinculado a nenhuma conta, mas achamos uma
       // (irmão) — vincula para o login desse perfil funcionar.
       if (!docUid) {
         const uid = alvo[0];
-        const authUserEmail = (await auth.getUser(uid)).email || primaryLoginEmail({ realEmail, phoneCanonical });
+        const authUserEmail = atualizados.find((u) => u.uid === uid)?.email
+          || primaryLoginEmail({ realEmail, phoneCanonical });
         await linkProfileToAccount({
           uid, authUserEmail, academiaId, colecao, usuarioId, targetData, realEmail, phoneCanonical,
         });
@@ -548,10 +559,19 @@ async function executarAdminResetPassword(request) {
     realizadoPor: request.auth.uid,
   });
 
+  // Entre as contas de verdade afetadas, prefere mostrar o login por
+  // telefone (preferência histórica do app — `primaryLoginEmail` também
+  // prioriza telefone) — só cai pro e-mail quando nenhuma das contas
+  // afetadas tem login por telefone de verdade (issue #10).
+  const authEmailParaHint =
+    authEmailsAtingidos.find((email) => email.endsWith("@sensei.app")) ||
+    authEmailsAtingidos[0] ||
+    null;
+
   return {
     temporaryPassword,
     nome: targetData.nome || "",
-    loginHint: loginHint({ realEmail, phoneCanonical }, targetData.telefone),
+    loginHint: loginHintFromAuthEmail(authEmailParaHint, targetData.telefone),
     contas: contasAtingidas.length,
     vinculadoSemSenha: acao === "vincular_sem_senha",
   };

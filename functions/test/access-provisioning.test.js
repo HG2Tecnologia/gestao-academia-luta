@@ -7,6 +7,7 @@ const {
   primaryLoginEmail,
   identityForAuthEmail,
   loginHint,
+  loginHintFromAuthEmail,
 } = require("../domain/access-provisioning");
 
 test("loginIdentifiers: telefone + e-mail geram todos os e-mails de login", () => {
@@ -67,4 +68,31 @@ test("loginHint: prioriza telefone e usa o formato cru quando disponível", () =
     loginHint({ realEmail: "x@y.com", phoneCanonical: null }, null),
     "e-mail x@y.com",
   );
+});
+
+// issue #10: ficha com telefone cadastrado, mas conta Auth criada só por
+// e-mail (ex.: primeiro acesso digitando e-mail) — `loginHint` supunha
+// "entre por telefone" mesmo sem esse login existir. `loginHintFromAuthEmail`
+// usa o e-mail da conta Auth de verdade, nunca o que está na ficha.
+test("loginHintFromAuthEmail: conta Auth por e-mail real, mesmo com telefone na ficha", () => {
+  assert.equal(
+    loginHintFromAuthEmail("aluno@gmail.com", "(21) 99999-8888"),
+    "e-mail aluno@gmail.com",
+  );
+});
+
+test("loginHintFromAuthEmail: conta Auth sintética de telefone usa o formato cru quando disponível", () => {
+  assert.equal(
+    loginHintFromAuthEmail("5521999998888@sensei.app", "(21) 99999-8888"),
+    "telefone (21) 99999-8888",
+  );
+  assert.equal(
+    loginHintFromAuthEmail("5521999998888@sensei.app", null),
+    "telefone +5521999998888",
+  );
+});
+
+test("loginHintFromAuthEmail: sem e-mail de conta nenhum, mensagem genérica", () => {
+  assert.equal(loginHintFromAuthEmail(null, null), "telefone ou e-mail cadastrado");
+  assert.equal(loginHintFromAuthEmail("", null), "telefone ou e-mail cadastrado");
 });
