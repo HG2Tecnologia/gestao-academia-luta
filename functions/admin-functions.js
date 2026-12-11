@@ -6,13 +6,13 @@ const admin = require("firebase-admin");
 const crypto = require("crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { generateTemporaryPassword } = require("./domain/temp-password");
-const { syntheticAuthEmails, profileKey } = require("./domain/account");
+const { syntheticAuthEmails, profileKey, canonicalizeEmail } = require("./domain/account");
 const { canonicalizePhone, canonicalPhoneDigits } = require("./domain/phone-normalizer");
 const {
   loginIdentifiers,
   primaryLoginEmail,
   identityForAuthEmail,
-  loginHintFromAuthEmail,
+  loginHintFromAuthEmails,
   decidirAcaoContasCompartilhadas,
 } = require("./domain/access-provisioning");
 const { findProfiles, upsertAccount } = require("./account-functions");
@@ -559,19 +559,13 @@ async function executarAdminResetPassword(request) {
     realizadoPor: request.auth.uid,
   });
 
-  // Entre as contas de verdade afetadas, prefere mostrar o login por
-  // telefone (preferência histórica do app — `primaryLoginEmail` também
-  // prioriza telefone) — só cai pro e-mail quando nenhuma das contas
-  // afetadas tem login por telefone de verdade (issue #10).
-  const authEmailParaHint =
-    authEmailsAtingidos.find((email) => email.endsWith("@sensei.app")) ||
-    authEmailsAtingidos[0] ||
-    null;
-
   return {
     temporaryPassword,
     nome: targetData.nome || "",
-    loginHint: loginHintFromAuthEmail(authEmailParaHint, targetData.telefone),
+    // Menciona TODAS as contas de verdade afetadas — se a pessoa tem conta
+    // por telefone E por e-mail (fan-out), a dica mostra os dois, porque os
+    // dois entram de verdade. Nunca supõe pelo que está na ficha (issue #10).
+    loginHint: loginHintFromAuthEmails(authEmailsAtingidos, targetData.telefone),
     contas: contasAtingidas.length,
     vinculadoSemSenha: acao === "vincular_sem_senha",
   };
@@ -774,20 +768,27 @@ exports.requestPasswordReset = onCall(IDENTITY_FUNCTION_OPTIONS, async (request)
 });
 
 /**
- * Troca de telefone de um aluno que JÁ tem acesso ao app.
+ * Troca de telefone de um aluno que JÁ tem acesso ao app — ou remoção do
+ * telefone, caso em que o login tem que cair pro e-mail real da ficha (se
+ * houver), nunca continuar respondendo por um telefone que não existe mais
+ * ali.
  *
  * O login por telefone é uma conta Auth com e-mail sintético `<E.164>@sensei.app`
- * criado com o telefone da época do cadastro. Editar o telefone na ficha só muda
- * o documento `usuarios` — a conta Auth continuava no número antigo, então o
- * aluno não conseguia entrar com o número novo. Aqui a conta acompanha a ficha.
+ * criado com o telefone da época do cadastro. Editar (ou apagar) o telefone na
+ * ficha só mudava o documento `usuarios` — a conta Auth continuava no número
+ * antigo, então o aluno entrava com um número que já não estava mais
+ * cadastrado, e não entrava com o número novo. Aqui a conta acompanha a
+ * ficha.
  *
  * Retorna o diagnóstico da troca SEM gravar nada:
- *  - `sem_acesso`      aluno sem conta Auth (nada a fazer; o provisionamento cuida);
- *  - `sem_mudanca`     a conta já está no telefone informado;
- *  - `livre`           ninguém usa o número novo — dá pra mover a conta;
- *  - `compartilhada`   a conta atual atende outros perfis (irmãos): mudar o
- *                      e-mail dela derrubaria o login dos outros;
- *  - `conflito`        o número novo já pertence a OUTRA conta.
+ *  - `sem_acesso`        aluno sem conta Auth (nada a fazer; o provisionamento cuida);
+ *  - `sem_identificador` telefone foi removido e a ficha também não tem e-mail —
+ *                        não há pra onde mover o login; a conta antiga fica como está;
+ *  - `sem_mudanca`       a conta já está no identificador informado;
+ *  - `livre`             ninguém usa o identificador novo — dá pra mover a conta;
+ *  - `compartilhada`     a conta atual atende outros perfis (irmãos): mudar o
+ *                        e-mail dela derrubaria o login dos outros;
+ *  - `conflito`          o identificador novo já pertence a OUTRA conta.
  */
 async function avaliarTrocaTelefoneAcesso({ academiaId, usuarioId, telefone }) {
   const alvoRef = db.collection("academias").doc(academiaId).collection("usuarios").doc(usuarioId);
@@ -798,8 +799,13 @@ async function avaliarTrocaTelefoneAcesso({ academiaId, usuarioId, telefone }) {
   const docUid = alvo.firebaseUid || alvo.firebase_uid || null;
   if (!docUid) return { status: "sem_acesso" };
 
-  const novoCanon = canonicalizePhone(telefone);
-  if (!novoCanon) throw new HttpsError("invalid-argument", "Telefone inválido.");
+  const telefoneRemovido = !String(telefone ?? "").trim();
+  const novoCanon = telefoneRemovido ? null : canonicalizePhone(telefone);
+  if (!telefoneRemovido && !novoCanon) throw new HttpsError("invalid-argument", "Telefone inválido.");
+
+  const realEmail = canonicalizeEmail(alvo.email);
+  const novoLoginEmail = telefoneRemovido ? realEmail : `${canonicalPhoneDigits(novoCanon)}@sensei.app`;
+  if (!novoLoginEmail) return { status: "sem_identificador" };
 
   let authUser;
   try {
@@ -815,12 +821,18 @@ async function avaliarTrocaTelefoneAcesso({ academiaId, usuarioId, telefone }) {
   const telefoneDaConta = conta.phone_canonical
     || (emailSintetico ? identityForAuthEmail(authUser.email) : null);
 
-  const base = { alvoRef, alvo, docUid, novoCanon, authUser, conta, emailSintetico };
-  if (!telefoneDaConta || telefoneDaConta === novoCanon) return { status: "sem_mudanca", ...base };
+  const base = { alvoRef, alvo, docUid, novoCanon, novoLoginEmail, authUser, conta, emailSintetico };
 
-  // Outras contas que já respondem pelo número novo.
+  const contaJaEstaNoAlvo = telefoneRemovido
+    ? String(authUser.email || "").toLowerCase() === novoLoginEmail
+    : telefoneDaConta === novoCanon;
+  if (!telefoneRemovido && !telefoneDaConta) return { status: "sem_mudanca", ...base };
+  if (contaJaEstaNoAlvo) return { status: "sem_mudanca", ...base };
+
+  // Outras contas que já respondem pelo identificador novo.
   const candidatos = new Set();
-  for (const email of syntheticAuthEmails(novoCanon)) {
+  const emailsParaChecar = telefoneRemovido ? [novoLoginEmail] : syntheticAuthEmails(novoCanon);
+  for (const email of emailsParaChecar) {
     try {
       const user = await auth.getUserByEmail(email);
       if (user && user.uid !== docUid) candidatos.add(user.uid);
@@ -829,7 +841,7 @@ async function avaliarTrocaTelefoneAcesso({ academiaId, usuarioId, telefone }) {
     }
   }
   try {
-    const { profiles } = await findProfiles(novoCanon);
+    const { profiles } = await findProfiles(telefoneRemovido ? novoLoginEmail : novoCanon);
     for (const profile of profiles) {
       if (profile.firebaseUid && profile.firebaseUid !== docUid) candidatos.add(profile.firebaseUid);
     }
@@ -885,10 +897,12 @@ exports.atualizarTelefoneAcessoAluno = onCall(IDENTITY_FUNCTION_OPTIONS, async (
 
   const academiaId = String(request.data?.academiaId ?? "").trim();
   const usuarioId = String(request.data?.usuarioId ?? "").trim();
+  // Telefone vazio é um valor válido aqui: significa que o telefone foi
+  // removido da ficha, e o login precisa cair pro e-mail real (se houver).
   const telefone = String(request.data?.telefone ?? "").trim();
   const modo = String(request.data?.modo ?? "verificar");
-  if (!academiaId || !usuarioId || !telefone) {
-    throw new HttpsError("invalid-argument", "Informe a academia, o aluno e o telefone.");
+  if (!academiaId || !usuarioId) {
+    throw new HttpsError("invalid-argument", "Informe a academia e o aluno.");
   }
   if (!["verificar", "aplicar", "vincular"].includes(modo)) {
     throw new HttpsError("invalid-argument", "Modo inválido.");
@@ -944,36 +958,41 @@ exports.atualizarTelefoneAcessoAluno = onCall(IDENTITY_FUNCTION_OPTIONS, async (
       criado_em: FieldValue.serverTimestamp(),
     });
 
-  if (status === "sem_acesso" || status === "sem_mudanca") return { status };
+  if (status === "sem_acesso" || status === "sem_mudanca" || status === "sem_identificador") {
+    return { status };
+  }
 
-  const { alvoRef, alvo, docUid, novoCanon, authUser, emailSintetico } = avaliacao;
+  const { alvoRef, alvo, docUid, novoCanon, novoLoginEmail, authUser } = avaliacao;
 
   if (modo === "aplicar") {
     if (status !== "livre") {
       throw new HttpsError(
         "failed-precondition",
         status === "conflito"
-          ? "Esse telefone já pertence a outra conta de acesso."
+          ? "Esse identificador já pertence a outra conta de acesso."
           : "A conta de acesso deste aluno é compartilhada com outros perfis; o login não pode ser movido sozinho.",
         { code: status },
       );
     }
-    if (emailSintetico) {
-      try {
-        await auth.updateUser(docUid, { email: `${canonicalPhoneDigits(novoCanon)}@sensei.app` });
-      } catch (error) {
-        if (error.code === "auth/email-already-exists") {
-          throw new HttpsError("failed-precondition", "Esse telefone já pertence a outra conta de acesso.", { code: "conflito" });
-        }
-        throw error;
+    try {
+      await auth.updateUser(docUid, { email: novoLoginEmail });
+    } catch (error) {
+      if (error.code === "auth/email-already-exists") {
+        throw new HttpsError("failed-precondition", "Esse identificador já pertence a outra conta de acesso.", { code: "conflito" });
       }
+      throw error;
     }
     await db.collection("usuariosFirebase").doc(docUid).set({
-      phone_canonical: novoCanon,
+      ...(novoCanon
+        ? { phone_canonical: novoCanon }
+        : { phone_canonical: FieldValue.delete(), email: novoLoginEmail, email_canonical: novoLoginEmail }),
       atualizado_em: FieldValue.serverTimestamp(),
     }, { merge: true });
-    await auditar("troca_telefone_acesso", { telefone_novo: novoCanon });
-    logger.info("Telefone de acesso atualizado", { academiaId, usuarioId, realizadoPor: request.auth.uid });
+    await auditar(
+      "troca_telefone_acesso",
+      novoCanon ? { telefone_novo: novoCanon } : { email_login_novo: novoLoginEmail },
+    );
+    logger.info("Acesso do aluno sincronizado com a ficha", { academiaId, usuarioId, realizadoPor: request.auth.uid });
     return { status: "atualizado" };
   }
 

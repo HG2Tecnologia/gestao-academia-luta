@@ -4476,20 +4476,23 @@ class _AdminAlunoDetalheScreenState extends State<AdminAlunoDetalheScreen> {
                             });
 
                             // Aluno que já tem acesso ao app: o login é uma
-                            // conta criada com o telefone da época do cadastro,
-                            // e editar só a ficha deixava o login no número
-                            // antigo. Confere ANTES de gravar se a conta
-                            // acompanha o número novo; só o servidor sabe se o
-                            // número já pertence a outra conta (ex.: irmão).
+                            // conta criada com o telefone (ou e-mail) da época
+                            // do cadastro, e editar só a ficha deixava o login
+                            // no identificador antigo — inclusive quando o
+                            // telefone era REMOVIDO da ficha, o login
+                            // continuava entrando com ele. Confere ANTES de
+                            // gravar se a conta acompanha o identificador
+                            // atual da ficha; só o servidor sabe se ele já
+                            // pertence a outra conta (ex.: irmão). Roda também
+                            // com telefone vazio: nesse caso o servidor move o
+                            // login pro e-mail real, se houver.
                             var statusTelefone = 'sem_acesso';
                             var vincularContaExistente = false;
                             String? outraAcademiaNome;
                             String? outraAcademiaEmail;
                             String? outraAcademiaTelefone;
                             String? outraAcademiaTelefoneTentado;
-                            if (!_pm &&
-                                alunoTemAcessoAtivo &&
-                                telDigitsCanonico != null) {
+                            if (!_pm && alunoTemAcessoAtivo) {
                               try {
                                 final verificacao = await firebaseIdentityService
                                     .atualizarTelefoneAcessoAluno(

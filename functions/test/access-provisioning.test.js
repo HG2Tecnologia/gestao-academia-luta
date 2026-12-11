@@ -8,6 +8,7 @@ const {
   identityForAuthEmail,
   loginHint,
   loginHintFromAuthEmail,
+  loginHintFromAuthEmails,
 } = require("../domain/access-provisioning");
 
 test("loginIdentifiers: telefone + e-mail geram todos os e-mails de login", () => {
@@ -95,4 +96,29 @@ test("loginHintFromAuthEmail: conta Auth sintética de telefone usa o formato cr
 test("loginHintFromAuthEmail: sem e-mail de conta nenhum, mensagem genérica", () => {
   assert.equal(loginHintFromAuthEmail(null, null), "telefone ou e-mail cadastrado");
   assert.equal(loginHintFromAuthEmail("", null), "telefone ou e-mail cadastrado");
+});
+
+// Fan-out: a mesma pessoa pode ter conta por telefone E por e-mail (cadastro
+// com os dois contatos) — login funciona pelos dois, a dica tem que mostrar
+// os dois, não só o que `primaryLoginEmail` prioriza.
+test("loginHintFromAuthEmails: telefone e e-mail reais mencionam os dois, telefone primeiro", () => {
+  assert.equal(
+    loginHintFromAuthEmails(["5521999998888@sensei.app", "aluno@gmail.com"], "(21) 99999-8888"),
+    "telefone (21) 99999-8888 ou e-mail aluno@gmail.com",
+  );
+  // Ordem de entrada não importa — telefone sempre vem primeiro na saída.
+  assert.equal(
+    loginHintFromAuthEmails(["aluno@gmail.com", "5521999998888@sensei.app"], null),
+    "telefone +5521999998888 ou e-mail aluno@gmail.com",
+  );
+});
+
+test("loginHintFromAuthEmails: só uma conta de verdade -> menciona só ela (issue #10)", () => {
+  assert.equal(loginHintFromAuthEmails(["aluno@gmail.com"], "(21) 99999-8888"), "e-mail aluno@gmail.com");
+  assert.equal(loginHintFromAuthEmails(["5521999998888@sensei.app"], null), "telefone +5521999998888");
+});
+
+test("loginHintFromAuthEmails: nenhuma conta, lista vazia ou nula -> mensagem genérica", () => {
+  assert.equal(loginHintFromAuthEmails([], null), "telefone ou e-mail cadastrado");
+  assert.equal(loginHintFromAuthEmails(null, null), "telefone ou e-mail cadastrado");
 });

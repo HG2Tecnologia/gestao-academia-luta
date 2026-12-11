@@ -100,6 +100,33 @@ function loginHintFromAuthEmail(authEmail, rawTelefone) {
 }
 
 /**
+ * Como `loginHintFromAuthEmail`, mas a partir de TODAS as contas Auth
+ * realmente afetadas por uma redefinição/provisionamento — o fan-out (mesma
+ * pessoa com conta por telefone E conta por e-mail, ex.: cadastro feito com
+ * os dois contatos) faz login funcionar pelos dois, então a dica mostrada
+ * pra academia repassar deve mencionar os dois, não só um. Nunca inclui um
+ * método que a ficha tem mas nenhuma conta Auth de verdade usa — mesmo
+ * cuidado de `loginHintFromAuthEmail` (issue #10).
+ */
+function loginHintFromAuthEmails(authEmails, rawTelefone) {
+  const telefones = [];
+  const emails = [];
+  const vistos = new Set();
+  for (const authEmail of authEmails || []) {
+    const identifier = identityForAuthEmail(authEmail);
+    if (!identifier || vistos.has(identifier)) continue;
+    vistos.add(identifier);
+    if (identifier.startsWith("+")) telefones.push(rawTelefone || identifier);
+    else emails.push(identifier);
+  }
+  const partes = [
+    ...telefones.map((telefone) => `telefone ${telefone}`),
+    ...emails.map((email) => `e-mail ${email}`),
+  ];
+  return partes.length > 0 ? partes.join(" ou ") : "telefone ou e-mail cadastrado";
+}
+
+/**
  * Decide o que fazer quando o provisionamento automático de acesso (criação
  * ou edição de aluno) encontra OUTRAS contas Auth já existentes para o mesmo
  * telefone/e-mail. Nunca entra em jogo para `motivo === 'redefinicao'` — um
@@ -131,5 +158,6 @@ module.exports = {
   identityForAuthEmail,
   loginHint,
   loginHintFromAuthEmail,
+  loginHintFromAuthEmails,
   decidirAcaoContasCompartilhadas,
 };

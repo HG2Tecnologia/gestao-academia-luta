@@ -260,7 +260,10 @@ test("redefinição faz fan-out: telefone e e-mail da mesma pessoa ficam com a m
   const resetar = httpsCallable(getFunctions(app), "adminResetPassword");
   const resultado = await resetar({ academiaId: "academy-a", colecao: "usuarios", usuarioId: "aluno-fanout" });
   assert.equal(resultado.data.contas, 2);
+  // Os dois logins funcionam de verdade (linhas abaixo provam isso) — a dica
+  // tem que mencionar os dois, não só o telefone.
   assert.match(resultado.data.loginHint, /telefone/);
+  assert.match(resultado.data.loginHint, /e-mail/);
 
   const senha = resultado.data.temporaryPassword;
   await signOut(auth);
@@ -968,6 +971,79 @@ test("troca de telefone: número novo já é de outra conta -> conflito; vincula
   // A senha do responsável não foi tocada.
   await signOut(auth);
   await signInWithEmailAndPassword(auth, "5521970002222@sensei.app", "SenhaDoResponsavel1");
+});
+
+test("telefone removido da ficha: login cai pro e-mail real, número antigo deixa de entrar", async () => {
+  await environment.withSecurityRulesDisabled((ctx) => seed(ctx));
+  const auth = await prepararAdminParaTrocaTelefone("admin-tel-5@sensei.app");
+  const uid = await criarContaAluno(auth, {
+    email: "5521970006666@sensei.app", senha: "SenhaAluno5", usuarioId: "aluno-tel-5",
+    nome: "Aluno Tel 5", telefone: "(21) 97000-6666", phoneCanonical: "+5521970006666",
+  });
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc("academias/academy-a/usuarios/aluno-tel-5").update({
+      email: "aluno.tel5@gmail.com",
+      // Telefone removido numa edição — a ficha fica só com o e-mail.
+      telefone: "",
+    });
+  });
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, "admin-tel-5@sensei.app", "SenhaFixtureAdmin1");
+
+  const chamar = httpsCallable(getFunctions(app), "atualizarTelefoneAcessoAluno");
+  const base = { academiaId: "academy-a", usuarioId: "aluno-tel-5", telefone: "" };
+
+  const verificacao = await chamar({ ...base, modo: "verificar" });
+  assert.equal(verificacao.data.status, "livre");
+
+  const resultado = await chamar({ ...base, modo: "aplicar" });
+  assert.equal(resultado.data.status, "atualizado");
+
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    const conta = await ctx.firestore().doc(`usuariosFirebase/${uid}`).get();
+    assert.equal(conta.data().phone_canonical, undefined, "telefone sai da conta quando ela passa a ser por e-mail");
+    assert.equal(conta.data().email, "aluno.tel5@gmail.com");
+  });
+
+  // E-mail real agora entra; o telefone removido deixa de funcionar.
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, "aluno.tel5@gmail.com", "SenhaAluno5");
+  await signOut(auth);
+  await assert.rejects(signInWithEmailAndPassword(auth, "5521970006666@sensei.app", "SenhaAluno5"));
+});
+
+test("telefone removido e depois trocado por outro: login passa a aceitar só o número novo", async () => {
+  await environment.withSecurityRulesDisabled((ctx) => seed(ctx));
+  const auth = await prepararAdminParaTrocaTelefone("admin-tel-6@sensei.app");
+  await criarContaAluno(auth, {
+    email: "5521970007777@sensei.app", senha: "SenhaAluno6", usuarioId: "aluno-tel-6",
+    nome: "Aluno Tel 6", telefone: "(21) 97000-7777", phoneCanonical: "+5521970007777",
+  });
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, "admin-tel-6@sensei.app", "SenhaFixtureAdmin1");
+
+  const chamar = httpsCallable(getFunctions(app), "atualizarTelefoneAcessoAluno");
+
+  // Passo 1: a edição remove o telefone, sem e-mail cadastrado — não há pra
+  // onde mover o login, a conta antiga fica como está (nada quebra aqui).
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc("academias/academy-a/usuarios/aluno-tel-6").update({ telefone: "" });
+  });
+  const semIdentificador = await chamar({ academiaId: "academy-a", usuarioId: "aluno-tel-6", telefone: "", modo: "verificar" });
+  assert.equal(semIdentificador.data.status, "sem_identificador");
+
+  // Passo 2: a edição seguinte troca pra um número totalmente novo.
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc("academias/academy-a/usuarios/aluno-tel-6").update({ telefone: "(11) 98888-5555" });
+  });
+  const base = { academiaId: "academy-a", usuarioId: "aluno-tel-6", telefone: "(11) 98888-5555" };
+  assert.equal((await chamar({ ...base, modo: "verificar" })).data.status, "livre");
+  assert.equal((await chamar({ ...base, modo: "aplicar" })).data.status, "atualizado");
+
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, "5511988885555@sensei.app", "SenhaAluno6");
+  await signOut(auth);
+  await assert.rejects(signInWithEmailAndPassword(auth, "5521970007777@sensei.app", "SenhaAluno6"));
 });
 
 test("telefoneEmOutraAcademia: detecta telefone de aluno já cadastrado em academia diferente", async () => {
